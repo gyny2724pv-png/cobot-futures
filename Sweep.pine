@@ -1,0 +1,30 @@
+//@version=6
+indicator("CoBot Futures 1.0 | Kraken USD", overlay=true)
+contract = input.string("", "Kraken-contract uit dashboard, bijv. PF_XBTUSD")
+lo = ta.lowest(low[3], 24)
+hi = ta.highest(high[3], 24)
+ok = (timeframe.period == "60" or timeframe.period == "15") and barstate.isconfirmed and close[2] > lo and close[2] < hi
+bull = ok and low[2] < lo and high[2] < hi and low[1] > low[2] and close[1] > high[2] and low > low[2] and low <= high[2] and close > high[2] and math.max(high[1], high) < hi
+bear = ok and high[2] > hi and low[2] > lo and high[1] < high[2] and close[1] < low[2] and high < high[2] and high >= low[2] and close < low[2] and math.min(low[1], low) > lo
+plot(lo, "Range low", color.teal)
+plot(hi, "Range high", color.orange)
+plotshape(bull, "Long", shape.triangleup, location.belowbar, color.teal)
+plotshape(bear, "Short", shape.triangledown, location.abovebar, color.orange)
+if (bull or bear) and contract != ""
+    profile = timeframe.period == "15" ? "Intraday" : "Swing"
+    alert('{"profile":"' + profile + '","pair":"' + contract + '","time":' + str.tostring(time_close) + ',"entry":' + str.tostring(close, format.mintick) + ',"stop":' + str.tostring(bull ? low[2] : high[2], format.mintick) + ',"target":' + str.tostring(bull ? hi : lo, format.mintick) + '}', alert.freq_once_per_bar_close)
+
+showWicks = input.bool(false, "Bojan-schetsen bij slot C3")
+ready = showWicks and (timeframe.period == "60" or timeframe.period == "15") and barstate.isconfirmed and time_close[2] == time[1] and time_close[1] == time
+joined = close[2] == open[1] and close[1] == open
+up = close[1] > close[2]
+down = close[1] < close[2]
+bl = ready and low[1] < low[2] and low != low[1]
+bh = ready and high[1] > high[2] and high != high[1]
+plotshape(bl and joined and up and low > low[1], "Low links", shape.circle, location.belowbar, color.aqua, text="L")
+plotshape(bl and joined and up and low < low[1], "Low midden", shape.circle, location.belowbar, color.aqua, text="M")
+plotshape(bl and joined and down and low < low[1], "Low rechts", shape.circle, location.belowbar, color.aqua, text="R")
+plotshape(bh and joined and down and high < high[1], "High links", shape.circle, location.abovebar, color.fuchsia, text="L")
+plotshape(bh and joined and down and high > high[1], "High midden", shape.circle, location.abovebar, color.fuchsia, text="M")
+plotshape(bh and joined and up and high > high[1], "High rechts", shape.circle, location.abovebar, color.fuchsia, text="R")
+plotshape((bl or bh) and not joined, "Openingsverschil", shape.xcross, location.bottom, color.gray, size=size.tiny)
