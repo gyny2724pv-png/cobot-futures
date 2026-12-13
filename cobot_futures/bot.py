@@ -1,0 +1,187 @@
+import live
+import chart
+from contextlib import closing
+import taps
+import review
+import scanner
+import json, sqlite3, time, secrets, re, threading, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from datetime import datetime
+from html import escape
+from urllib.parse import parse_qs
+
+root = Path(__file__).resolve().parent
+key = secrets.token_urlsafe()
+url = 'http://127.0.0.1:8765'
+def now():
+    return int(time.time()*1000)
+
+def ttl(pair):
+    return 900000 if pair.startswith('Intraday ') else 3600000
+
+def add(db, data, source):
+    pair, ts, entry, stop, target = [data[k] for k in ('pair','time','entry','stop','target')]
+    if not re.fullmatch(r'PF_[A-Z0-9]+USD|DEMO_(BTC|ETH)USD', pair):
+        raise ValueError
+    profile=data.get('profile')
+    if profile is not None:
+        if profile not in scanner.PROFILES: raise ValueError
+        pair=profile+' '+pair
+    elif source in ('Handmatig','Webhook','Kraken'):
+        raise ValueError
+    if type(ts)!=int or not now()-ttl(pair) < ts <= now()+5000:
+        raise ValueError
+    if not all(type(v) in (float,int) for v in (stop,entry,target)) or not (0<min(stop,target)<entry<max(stop,target)<1e10):
+        raise ValueError
+    return db.execute("INSERT OR IGNORE INTO signals(source,pair,ts,entry,stop,target) VALUES(?,?,?,?,?,?)",
+                      (source,pair,ts,entry,stop,target)).rowcount
+
+def zone(db,pair,kind,lo,hi):
+    if not re.fullmatch(r'PF_[A-Z0-9]+USD|DEMO_(BTC|ETH)USD',pair) or kind not in ('Demand','Supply') or not 0<lo<hi<1e10:
+        raise ValueError
+    db.execute('INSERT INTO zones(pair,kind,lo,hi,created) VALUES(?,?,?,?,?)',(pair,kind,lo,hi,now()))
+
+def match(db,pair,kind,price,t):
+    row=db.execute('SELECT id,lo,hi FROM zones WHERE id NOT IN (SELECT zone FROM taps WHERE pending=1) AND pair=? AND kind=? AND lo<=? AND hi>=? AND created<=? ORDER BY id DESC LIMIT 1',(pair,kind,price,price,t)).fetchone()
+    return f'MM {kind} #{row[0]} · {row[1]}–{row[2]}' if row else ''
+
+def decide(db, i, action, note):
+    if action not in ('Goedgekeurd','Afgewezen'):
+        raise ValueError
+    if action=='Goedgekeurd':
+        if not db.in_transaction: db.execute('BEGIN IMMEDIATE')
+        record=db.execute('SELECT pair,entry,stop,ts FROM signals WHERE id=?',(i,)).fetchone()
+        if not record: return 0
+        pair,e,s,ts=record
+        location=match(db,pair,'Demand' if s<e else 'Supply',s,ts)
+        if not location: return 0
+        note=location+' · '+note
+    t=now()
+    return db.execute("UPDATE signals SET status=?,note=?,decision=? WHERE id=? AND status IS NULL AND ts>CASE WHEN pair LIKE 'Intraday %' THEN ? ELSE ? END",
+                      (action,note[:300],t,i,t-900000,t-3600000)).rowcount
+
+def stamp(t):
+    return datetime.fromtimestamp(t/1000).strftime('%d-%m %H:%M:%S')
+
+def page(db):
+    html=(root/'index.html').read_text()
+    pending, history=[],[]
+    zones=''.join(f'<form method="post">{pair} · {kind} #{i} · {lo}–{hi} <button class="alt" name="remove" value="{i}">Verwijder</button></form>' for i,pair,kind,lo,hi in db.execute('SELECT id,pair,kind,lo,hi FROM zones'))
+    blocked=0
+    for i,src,pair,t,e,s,g,status,note,d in db.execute('SELECT * FROM signals ORDER BY ts DESC,id DESC'):
+        if not status and t+ttl(pair)<=now():
+            status='Verlopen'
+        side='LONG' if s<e else 'SHORT'
+        row=f'<article><small>{src} · {"15m" if ttl(pair)==900000 else "1H"} {side} · {stamp(t)}</small><h2>{pair} <b>{(g-e)/(e-s):.2f} R</b></h2><p>Entry <strong>{e:.10g}</strong>　 Stop <strong>{s:.10g}</strong>　 Doel <strong>{g:.10g}</strong></p>'
+        if status:
+            history.append(row+f'<strong>{status}</strong> {stamp(d) if d else ""} {escape(note or "")}</article>')
+        else:
+            location=match(db,pair,'Demand' if s<e else 'Supply',s,t)
+            if not location:
+                blocked+=1
+                continue
+            row+=f'<p>{location}</p>'
+            pending.append(row+f"""<small>Geldig tot {stamp(t+ttl(pair))}</small>
+            <form method="post"><input type="hidden" name="id" value="{i}">
+            <input name="note" maxlength="300" placeholder="Waarom neem je deze setup wel of niet?">
+            <label><input style="width:auto" type="checkbox" name="bojan" value="ja"> Bojan High/Low handmatig bevestigd</label><br>
+            <button name="action" value="Goedgekeurd">Goedkeuren · simulatie</button>
+            <button class="alt" name="action" value="Afgewezen">Afwijzen</button></form></article>""")
+    shapes=[]
+    for symbol,t,field,label,values,extra in scanner.observations:
+        levels=' → '.join(f'{v:.10g}' for v in values)
+        tail='' if extra is None else f' · C4 {field} {extra:.10g}'
+        location=match(db,symbol,'Demand' if field=='low' else 'Supply',(min if field=='low' else max)(values),t)
+        label+=' · '+(location or 'Buiten actieve zones')
+        shapes.append(f'<p>{symbol} · {stamp(t)} · {field} · {label}<br>{levels}{tail}</p>')
+    stats=[]
+    for profile in scanner.PROFILES:
+        counts=dict(db.execute("SELECT status,count(*) FROM signals WHERE pair LIKE ? AND source!='Voorbeeld' AND status IS NOT NULL GROUP BY status",(profile+' %',)))
+        stats.append(f"{profile} · {counts.get('Goedgekeurd',0)} goedgekeurd · {counts.get('Afgewezen',0)} afgewezen")
+    return html.replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def local(self):
+        if live.HA: return self.client_address[0]=='172.30.32.2'
+        return self.headers.get('Host')=='127.0.0.1:8765'
+    def do_GET(self):
+        if not self.local(): return self.send_error(404)
+        if self.path=='/live':
+            body=json.dumps(live.snapshot(scanner.watch)).encode()
+            mime='application/json'
+        elif self.path=='/':
+            with closing(sqlite3.connect(path)) as db, db:
+                body=page(db).replace('<form method="post">',f'<form method="post"><input type="hidden" name="csrf" value="{key}">').encode()
+            mime='text/html; charset=utf-8'
+        else: return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type',mime)
+        self.send_header('Content-Length',str(len(body)))
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Cache-Control','no-store')
+        if not live.HA: self.send_header('X-Frame-Options','DENY')
+        self.end_headers()
+        self.wfile.write(body)
+    def do_POST(self):
+        if not self.local() or self.path!='/': return self.send_error(403)
+        if not live.HA and self.headers.get('Origin')!=url: return self.send_error(403)
+        try:
+            n=int(self.headers['Content-Length'])
+            if not 0<n<=8192: raise ValueError
+            body=self.rfile.read(n).decode()
+            with closing(sqlite3.connect(path)) as db, db:
+                form={k:v[0] for k,v in parse_qs(body).items()}
+                if form.get('csrf')!=key: return self.send_error(403)
+                if 'tap' in form:
+                    if not taps.choose(db,int(form['z']),int(form['until']),form['tap'],form.get('note',''),now()):
+                        return self.send_error(409,'Vernieuw de zonebeoordeling')
+                elif 'proposal' in form:
+                    if not review.review(db,int(form['proposal']),form['review'],now(),[v for n,v in enumerate(review.CHECKS) if f'check{n}' in form]):
+                        return self.send_error(409,'Voorstel al beoordeeld of vervallen')
+                elif 'examples' in form:
+                    t=now()
+                    for pair,kind,l,h,c in [('DEMO_BTCUSD','Demand',79000,79500,80200),('DEMO_ETHUSD','Supply',3040,3060,2990)]:
+                        pair=('Intraday ' if kind=='Demand' else 'Swing ')+pair
+                        review.update(db,pair,[(pair,kind,l,h,t,c)],t)
+                elif 'remove' in form:
+                    db.execute('DELETE FROM zones WHERE id=?',(int(form['remove']),))
+                elif 'demo' in form:
+                    add(db,dict(profile='Intraday',pair='DEMO_BTCUSD',time=now(),entry=80000,stop=79200,target=82000),'Voorbeeld')
+                elif 'short' in form:
+                    add(db,dict(profile='Swing',pair='DEMO_ETHUSD',time=now(),entry=3000,stop=3050,target=2900),'Voorbeeld')
+                elif 'payload' in form:
+                    add(db,json.loads(form['payload']),'Handmatig')
+                elif form.get('action')=='Goedgekeurd' and form.get('bojan')!='ja':
+                    return self.send_error(400,'Bevestig eerst de Bojan-controle')
+                elif not decide(db,int(form['id']),form['action'],('Bojan bevestigd · ' if 'bojan' in form else '')+form.get('note','')):
+                    return self.send_error(409,'Geen actieve zone, al verwerkt of verlopen')
+        except (ValueError,TypeError,KeyError,OverflowError,RecursionError):
+            return self.send_error(400,'Controleer paar, tijd en prijsniveaus')
+        self.send_response(303)
+        self.send_header('Location','./')
+        self.end_headers()
+
+def init(db):
+    review.init(db)
+    taps.init(db)
+    db.execute('CREATE TABLE IF NOT EXISTS zones(id INTEGER PRIMARY KEY AUTOINCREMENT,pair TEXT,kind TEXT,lo REAL,hi REAL,created INTEGER)')
+    db.execute('CREATE TABLE IF NOT EXISTS signals(id INTEGER PRIMARY KEY, source TEXT,pair TEXT,ts INTEGER,entry REAL,stop REAL,target REAL,status TEXT,note TEXT,decision INTEGER,UNIQUE(pair,ts))')
+
+if __name__=='__main__':
+    path=live.DATA/'journal.sqlite3'
+    with closing(sqlite3.connect(path)) as db, db: init(db)
+    dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
+    print('CoBot Futures 1.2 · simulatie ·', 'Ingress' if live.HA else url)
+    threading.Thread(target=live.run,args=(lambda:scanner.watch,),daemon=True).start()
+    def save(signal):
+        with closing(sqlite3.connect(path)) as db, db:
+            add(db,signal,'Kraken')
+    def submit(pair,candidates,rows,end,step):
+        with closing(sqlite3.connect(path)) as db, db:
+            review.update(db,pair,candidates,now())
+            taps.scan(db,pair,rows,end,step)
+    threading.Thread(target=scanner.run,args=(save,submit),daemon=True).start()
+    if not live.HA: webbrowser.open(url)
+    dashboard.serve_forever()

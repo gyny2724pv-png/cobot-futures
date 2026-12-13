@@ -1,0 +1,21 @@
+name: CoBot Futures
+version: "1.2.0"
+slug: cobot_futures
+description: Kraken Futures scanner met handmatige beoordeling in simulatiemodus
+arch:
+  - amd64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:chart-candlestick
+panel_title: CoBot Futures
+panel_admin: true
+options:
+  markets: 20
+  scan_seconds: 120
+  stream: true
+schema:
+  markets: int(1,20)
+  scan_seconds: int(60,900)
+  stream: bool
