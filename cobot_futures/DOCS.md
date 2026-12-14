@@ -1,3 +1,13 @@
+# A/B-analyse in 1.3.0
+
+Maak vóór de update een Home Assistant-back-up inclusief de app. Werk de bestaande app bij met dezelfde slug en repository. Verwijder de app niet. Controleer na de start of het menu A/B-analyse en de teller meetfouten zichtbaar zijn. De tabel trials wordt automatisch toegevoegd aan /data/journal.sqlite3. Oude signalen worden niet achteraf ingevuld.
+
+A gebruikt de eerste scan waarin de lopende C3 het patroon vertoont. B gebruikt de eerste beschikbare scan na sluiting, tijdens C4. De simulatie gebruikt de laatste koers uit de opgehaalde candle. Bij een lange scaninterval kunnen korte patronen worden gemist. Zonder lopende candle is er geen instap. De eerste waarneming per methode, markt, profiel, C3 en richting blijft staan. Een andere variant bij sluiting telt als bevestiging van dezelfde richting. Een openingsverschil telt niet als match.
+
+De actieve zone wordt bij waarneming gekoppeld aan het uiterste van de drie candles. Ook patronen buiten zones worden gemeten. Stop op 0,05% voorbij dat uiterste, doel op twee keer de afstand tot de stop. Na twaalf candles inclusief instap volgt waardering op slot. Een opening voorbij de stop telt tegen de openingsprijs. Een opening voorbij het doel telt voor 2R. Beide grenzen in dezelfde candle zonder bekende volgorde, ontbrekende data en een grens die in de instapcandle al geraakt was, worden apart gehouden. Kosten, funding, liquiditeit en slippage ontbreken. Resultaten zijn bruto simulaties. Er worden geen orders geplaatst.
+
+Alleen gesloten candles bepalen de uitslag. Ook na vertrek uit de top 20 worden open metingen gevolgd. De gepaarde vergelijking omvat uitsluitend patronen met twee geldige eindresultaten, ongeacht zone en variant. Gebruik ook de volledige groepen om het effect van verdwenen patronen te zien.
+
 # CoBot Futures 1.2.0
 
 De app leest openbare Kraken Futures-data en registreert handmatige beslissingen. Geen account, sleutels, orders of echte posities. De demo gebruikt fictieve koersen. De strategiesignalen zijn experimenteel.

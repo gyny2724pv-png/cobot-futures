@@ -1,5 +1,11 @@
 # CoBot Futures
 
+## 1.3.0
+
+- Bojan A/B-analyse met afzonderlijke simulaties tijdens en na C3.
+- Vergelijking per profiel en zonestatus, inclusief verdwenen patronen en gekoppelde resultaten.
+- Het bestaande beslisjournal en de handmatige goedkeuring blijven behouden.
+
 ## 1.2.1
 
 - Zoom met muis, trackpad of twee vingers. Sleep door de historie en dubbelklik voor reset.

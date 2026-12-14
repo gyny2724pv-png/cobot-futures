@@ -48,27 +48,42 @@ def process(pair,profile,at,feeds,save,submit):
     if signal: save(dict(signal,profile=profile))
     return [(key,*item) for item in bojan(bars,ee,e)]
 
-def run(save,submit):
+def run(save,submit,measure=None,tracking=set):
     global status,watch,observations,charts
     while True:
         try:
             end=int(time.time()*1000)
             watch=rank(get('derivatives/api/v3/tickers')['tickers'])[:live.options['markets']]
             if not watch: raise ValueError
-            done=0
+            done=errors=0
             found=[]
             fresh={}
-            for pair in watch:
+            for pair in (*watch,*sorted(tracking()-set(watch))):
                 status=f'Scan bezig · {done} van {2*len(watch)} profielscans'
                 feeds={}
+                sampled={}
                 for tf,step in [('15m',H//4),('1h',H),('4h',4*H)]:
+                    if tf=="4h" and pair not in watch: continue
+                    started=int(time.time()*1000)
                     until=end//step*step//1000
                     try:
                         feeds[tf]=get(f'api/charts/v1/trade/{pair}/{tf}?from={until-98*step//1000}')['candles']
-                        live.seed(pair,tf,feeds[tf],int(time.time()*1000))
+                        seen=int(time.time()*1000)
+                        if started//step==seen//step:
+                            sampled[tf]=seen
+                        if pair in watch: live.seed(pair,tf,feeds[tf],seen)
                     except Exception as exc:
                         print(pair,tf,type(exc).__name__)
                     time.sleep(.35)
+                if measure:
+                    for profile,(_,_,tf,step) in PROFILES.items():
+                        if tf in sampled:
+                            try:
+                                measure(profile+' '+pair,feeds[tf],sampled[tf],step,pair in watch)
+                            except Exception as exc:
+                                print('Meetfout',pair,profile,type(exc).__name__)
+                                errors+=1
+                if pair not in watch: continue
                 fresh[pair]={}
                 for tf,step in [('15m',H//4),('1h',H),('4h',4*H)]:
                     try:
@@ -84,7 +99,7 @@ def run(save,submit):
                         print(pair,profile,type(exc).__name__)
             charts=fresh
             observations=tuple(found)
-            status=f'{done}/{2*len(watch)} profielscans · start {time.strftime("%H:%M",time.localtime(end/1000))} · {2*len(watch)-done} fouten'
+            status=f'{done}/{2*len(watch)} profielscans · start {time.strftime("%H:%M",time.localtime(end/1000))} · {2*len(watch)-done} fouten · {errors} meetfouten'
         except Exception as exc:
             charts={}
             observations=()
