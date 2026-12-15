@@ -1,10 +1,12 @@
 """Local practice account. Only closed 15m candles can settle a position."""
 from html import escape
+import context15
 
 STEP = 900000
 
 
 def init(db):
+    context15.init(db)
     db.execute("""CREATE TABLE IF NOT EXISTS paper(
         id INTEGER PRIMARY KEY, symbol TEXT, c3 INTEGER, side TEXT, zone TEXT,
         approved INTEGER, start INTEGER, cursor INTEGER, risk REAL, stop REAL,
@@ -17,11 +19,11 @@ def init(db):
     db.execute("CREATE INDEX IF NOT EXISTS paper_lookup ON trials(method,c3,symbol)")
 
 
-def dashboard(db, now):
-    active = candidates(db, now)
+def dashboard(db, now, watch=None):
+    active,blocked,contexts = context15.inspect(db,now,candidates(db,now),watch)
     positions = db.execute("""SELECT symbol,side,entry,stop,target,status FROM paper
         WHERE status IN ('Open','Wacht')""").fetchall()
-    return dict(offers=active, positions=positions, deadline=(now//STEP+1)*STEP)
+    return dict(offers=active, blocked=blocked, contexts=contexts, positions=positions, deadline=(now//STEP+1)*STEP)
 
 
 def history(db, now):
@@ -30,6 +32,7 @@ def history(db, now):
     return db.execute("""SELECT symbol,c3,side,entry,stop,target FROM trials t
         WHERE method='B' AND symbol LIKE 'Intraday %' AND c3>=? AND c3<?
         AND outcome!='Grens al geraakt'
+        AND NOT EXISTS (SELECT 1 FROM invalid_paper v WHERE v.symbol=t.symbol AND v.c3=t.c3 AND v.side=t.side)
         AND NOT EXISTS (SELECT 1 FROM paper p WHERE p.symbol=t.symbol AND
         (p.c3=t.c3 OR (p.approved<=t.seen AND (p.ended IS NULL OR p.ended>=t.c3+?))))
         ORDER BY c3 DESC""",(end-96*STEP,end,STEP)).fetchall()
@@ -48,11 +51,11 @@ def candidates(db, now):
         ORDER BY zone<>'' DESC, symbol""", (now//STEP*STEP, now)).fetchall()
 
 
-def approve(db, rid, now):
+def approve(db, rid, now, watch=None):
     if not db.in_transaction:
         db.execute('BEGIN IMMEDIATE')
     risk = round(balance(db)*.01, 2)
-    for i, symbol, c3, side, zone, _, stop, _ in candidates(db, now):
+    for i, symbol, c3, side, zone, _, stop, _, checks in context15.inspect(db,now,candidates(db,now),watch)[0]:
         if i == rid and risk > 0:
             start = c3 + STEP
             db.execute("""INSERT INTO paper(symbol,c3,side,zone,approved,start,cursor,risk,stop)
@@ -70,6 +73,15 @@ def observe(db, symbol, rows, seen):
     i,side,start,cursor,risk,stop,entry,target = trade
     sign = 1 if side == 'low' else -1
     bars = {int(b['time']): b for b in rows}
+    if entry is None and seen>=start:
+        try:
+            prior=context15.candle(bars[start-STEP])
+        except (KeyError,ValueError,TypeError,OverflowError):
+            db.execute("UPDATE paper SET status='Datagat',ended=? WHERE id=?",(start,i))
+            return
+        if context15.hit(side,stop,prior):
+            db.execute("UPDATE paper SET status='SL vóór instap',ended=? WHERE id=?",(start,i))
+            return
     for t in range(cursor, seen//STEP*STEP+1, STEP):
         if t not in bars:
             if t < seen//STEP*STEP:
@@ -151,6 +163,10 @@ def render(db, now, stamp):
     SL en TP worden na candlesluiting verwerkt. Bij beide in één candle telt SL eerst, tenzij de opening uitsluitsel geeft.</small>
     <div class="bar"><strong id="marketFilter"></strong><span id="clock"></span>
     <button id="allOffers" type="button">Alle markten</button></div>
+    <details><summary>Hoe lees ik de score en de grafiek?</summary>
+    <p>Eén punt per vinkje. Een actieve 1H-zone bij het patroon, de indicatieve instap in de juiste helft van de range, een doorbraak van de vorige swing met een slot terug erbinnen en een C3-slot voorbij het uiterste van C2. De score bepaalt geen goedkeuring.</p>
+    <p>Intraday 15m · 24 candles vóór C1 vormen de range. EQ is het midden. Een top of bodem steekt uit boven of onder twee candles aan beide kanten. De lijnen tonen mogelijke liquiditeit. Een stopaanraking vóór de instap trekt de papertrade in, ook na goedkeuring.</p></details>
+    <p id="blockedPaper" style="color:#ffcb86" hidden></p>
     <div id="offers">Voorstellen laden…</div>
     <template id="approve"><form method="post"><button name="paper">Papertrade goedkeuren</button></form></template>
     <details id="archive"><summary>Verlopen voorstellen · 24 uur</summary>
@@ -160,4 +176,4 @@ def render(db, now, stamp):
     <h3>Posities en journaal · laatste 100</h3><div style="overflow:auto"><table><tr>
     <th>Markt</th><th>Status</th><th>Start</th><th>Entry</th><th>SL</th><th>TP</th>
     <th>Risico</th><th>Exit</th><th>Einde</th><th>P&amp;L</th><th>Zone</th></tr>
-    {''.join(rows)}</table></div><small>Datagat of vervallen instap telt niet mee in het saldo.</small></section>'''
+    {''.join(rows)}</table></div><small>Datagat, SL vóór instap of vervallen instap telt niet mee in het saldo.</small></section>'''

@@ -1,3 +1,15 @@
+# 1.6.0 · Marktcontext en controle vóór instap
+
+Bij een nieuwe start opent Intraday op PF_XBTUSD, ook als je eerder de demo koos. Tijdens het laden blijft de grafiek leeg tot Kraken data levert. De automatische paginavernieuwing behoudt een gekozen echte markt. XBTUSD buiten de volumeselectie is alleen extra grafiekdata en verandert de A/B-selectie niet.
+
+Kies Intraday → 15m → Range en swings. De referentie bestaat uit 24 gesloten candles direct vóór het patroon. Premium ligt boven EQ, discount eronder. Een swing vereist een strikt hoger of lager uiterste dan de twee candles links en rechts. Alleen de laatste bevestigde top en bodem van de referentie worden getekend. Dit zijn mogelijke liquiditeitsniveaus. Bij actieve voorstellen zijn de drie patroonkaarsen gemarkeerd.
+
+De vier even zwaar gewogen controles zijn een passende actieve 1H-zone bij detectie, de indicatieve entry binnen de juiste rangehelft (long discount, short premium), een sweep door het patroon met C3-slot terug voorbij de swing en een C3-slot boven de C2-high voor long of onder de C2-low voor short. De score is beschrijvend en is geen gekalibreerde kans of automatische handelsregel.
+
+Goedkeuring vereist 27 aaneengesloten geldige afgesloten candles, een actuele 15m-candle en een scan of actuele tick van maximaal 60 seconden oud. Bij een langere scaninterval zonder recente trades kunnen voorstellen tijdelijk geblokkeerd zijn. Na een scan kan een datagat verdwijnen. Een waargenomen stopaanraking in de wachtcandle blijft ongeldig, ook bij koersherstel. Bij een geopend dashboard verwerkt de server nieuwe data bij verversing, anders bij scans. De server controleert opnieuw bij goedkeuring en de afgesloten wachtcandle wordt vóór de simulatie gecontroleerd. Zonder die candle volgt Datagat. Geen saldo-effect bij afwijzing. De A/B-meetregels blijven gelijk.
+
+Maak voor de update een back-up en werk de bestaande installatie bij. De tabel invalid_paper wordt automatisch toegevoegd. Er worden geen echte orders geplaatst.
+
 # 1.5.0 · Grafiek en voorstellen
 
 Selecteer een markt in de grafiek. De stip geeft een actueel Intraday-voorstel aan. Met Alle markten zie je de overige voorstellen. Bij tegengestelde richtingen kies je met Bekijk op grafiek welke niveaus je wilt bekijken. Deze knop keurt niets goed. De lijnen tonen indicatieve niveaus tot de kwartiergrens of de feitelijke simulatie na instap. Ze verdwijnen bij terugscrollen. De rode en groene vlakken zijn zones.

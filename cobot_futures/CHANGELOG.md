@@ -1,3 +1,7 @@
+# 1.6.0 · Marktcontext en controle vóór instap
+
+XBTUSD als startmarkt, C1–C3, range met EQ, swingniveaus, vier contextcriteria en controle op datagaten en stopaanrakingen vóór instap.
+
 # 1.5.0 · Grafiek en voorstellen
 
 Marktfilter, grafiekniveaus, aftelklok, terugblik, meldingen in het dashboard en waarschuwingen bij tegengestelde voorstellen. Livecandles blijven zichtbaar bij vertraagde scans.

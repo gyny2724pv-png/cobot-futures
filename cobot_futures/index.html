@@ -12,8 +12,8 @@
 <div class="bar"><small id="stream">Stream controleren…</small><small class="right" id="health"></small></div><a id="notice" role="status" aria-live="polite" href="#paper" hidden></a><div class="grid" id="chart"><section><div class="bar"><button id="intraday">Intraday</button><button id="swing">Swing</button><select id="tf" aria-label="Interval"><option>15m</option><option>1h</option><option>4h</option></select><span class="right"></span><button id="minus" aria-label="Uitzoomen">−</button><button id="plus" aria-label="Inzoomen">+</button><button id="reset">Reset</button></div>
 <div class="bar"><strong id="marketName"></strong><span id="price"></span><span id="change"></span><small id="source"></small></div>
 <div id="levels"></div><div id="ohlc"></div><canvas id="candles" aria-label="Candlestickgrafiek met MM-zones"></canvas><small id="range"></small> <small> · Scroll of knijp om te zoomen · Sleep voor historie · Dubbelklik voor reset</small>
-<div id="legend"><label class="up"><input id="demand" type="checkbox" checked> Demand</label><label class="down"><input id="supply" type="checkbox" checked> Supply</label><label><input id="proposed" type="checkbox" checked> Voorstellen</label><span id="context"></span></div></section>
-<aside><strong>Markten</strong><br><small>Top 20 op 24u-volume · % laatste candle</small><div id="markets"></div></aside></div>
+<div id="legend"><label class="up"><input id="demand" type="checkbox" checked> Demand</label><label class="down"><input id="supply" type="checkbox" checked> Supply</label><label><input id="proposed" type="checkbox" checked> Zonevoorstellen</label><label><input id="structure" type="checkbox" checked> Range en swings</label><span id="context"></span></div><small id="rangeInfo"></small></section>
+<aside><strong>Markten</strong><br><small>XBTUSD + volumeselectie · % laatste candle</small><div id="markets"></div></aside></div>
 <small>Profielkeuze geldt voor de grafiek. De lijsten hieronder tonen beide profielen. Goedkeuring plaatst geen order.</small>
 @paper
 @experiment
@@ -59,7 +59,8 @@ function syncPaper(){
  if(!remaining())el('notice').hidden=true;
  const left=remaining(),items=proposals(),list=items.filter(o=>allMarkets||market(o[1])===pair);
  el('clock').textContent=!current.now?'Geen verbinding':left?'Nog '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' tot sluiting':'Verlopen · wacht op scan';
- const signature=JSON.stringify([pair,profile,allMarkets,selected,list,current.deadline,!!left]);
+ const blocked=(current.blocked||[]).filter(o=>allMarkets||market(o[0])===pair);
+ const signature=JSON.stringify([pair,profile,allMarkets,selected,list,current.deadline,!!left,blocked,items.length]);
  if(previous===signature)return;
  previous=signature;
  el('allOffers').textContent=allMarkets?'Alleen selectie':'Alle markten ('+items.length+')';
@@ -69,9 +70,11 @@ function syncPaper(){
   row.hidden=!allMarkets&&row.dataset.market!==pair;if(!row.hidden)count++
  }
  el('noHistory').hidden=count>0;
+ el('blockedPaper').hidden=!blocked.length;
+ el('blockedPaper').textContent=blocked.map(([sym,side,reason])=>shortName(sym)+' '+direction(side)+' · '+reason).join('  |  ');
  const box=el('offers');box.replaceChildren();
  if(!list.length)box.textContent=current.now?'Geen actief 15m-voorstel voor deze selectie.':'Geen actuele voorstellen beschikbaar.';
- for(const [id,sym,c3,side,zone,e,s,g] of list){
+ for(const [id,sym,c3,side,zone,e,s,g,checks] of list){
   const conflict=list.some(x=>x[1]===sym&&x[3]!==side);
   const card=document.createElement('article'),title=document.createElement('strong'),info=document.createElement('p'),show=document.createElement('button');
   title.textContent=shortName(sym)+' · '+direction(side)+' · '+(zone||'Buiten zone');
@@ -83,13 +86,16 @@ function syncPaper(){
   form.querySelector('button').value=id;
   form.onsubmit=()=>remaining()>0&&proposals().some(o=>o[0]===id);
   if(selected===id&&pair===market(sym))card.style.borderColor=green;
-  card.append(title,info,show,form);box.append(card)
+  const facts=document.createElement('p'),score=document.createElement('strong');
+  score.textContent='Confluence '+Object.values(checks).filter(Boolean).length+'/4 · geen winstkans';
+  facts.textContent=Object.entries(checks).map(([name,ok])=>(ok?'✓ ':'– ')+name).join('   ·   ');
+  card.append(title,info,score,facts,show,form);box.append(card)
  }
 }
 function receive(){
  heartbeat=Date.now();
  for(const [k,frames] of Object.entries(current.tail||{})){
-  if(!feeds[k]){feeds[k]={};keys.unshift(k);previous=""}
+  if(!feeds[k]){feeds[k]={};if(!keys.includes(k))keys.unshift(k);previous=""}
   for(const [tf,tail] of Object.entries(frames)){
    const bars=new Map((feeds[k][tf]||[]).map(b=>[b[0],b]));
    tail.forEach(b=>bars.set(b[0],b));
@@ -98,16 +104,22 @@ function receive(){
  }
  const ids=current.offers.map(o=>o[0]);
  try{priorIds??=JSON.parse(sessionStorage.getItem('paperSeen15'));sessionStorage.setItem('paperSeen15',JSON.stringify(ids))}catch{}
+ for(const [k,c] of Object.entries(current.contexts||{})){
+  if(!feeds[k])continue;
+  const candles=new Map((feeds[k]['15m']||[]).map(b=>[b[0],b]));
+  c.pattern.forEach(b=>candles.set(b[0],b));
+  feeds[k]['15m']=Array.from(candles.values()).sort((a,b)=>a[0]-b[0]).slice(-96)
+ }
  const fresh=current.offers.filter(o=>priorIds&&!priorIds.includes(o[0]));
  priorIds=ids;
  if(fresh.length){
   const msg='Nieuw · '+fresh.map(o=>shortName(o[1])+' '+direction(o[3])).join('  ·  ');
   el('notice').textContent=msg;el('notice').hidden=false;
-  try{sessionStorage.setItem('paperNotice',JSON.stringify([current.deadline,msg]))}catch{}
+  try{sessionStorage.setItem('paperNotice',JSON.stringify([current.deadline,msg,fresh.map(o=>o[0])]))}catch{}
  }
  try{
-  const [until,msg]=JSON.parse(sessionStorage.getItem('paperNotice')||'[0,""]');
-  el('notice').hidden=until<=current.now||!ids.length;el('notice').textContent=msg
+  const [until,msg,noticeIds]=JSON.parse(sessionStorage.getItem('paperNotice')||'[0,""]');
+  el('notice').hidden=until<=current.now||!noticeIds?.every(i=>ids.includes(i));el('notice').textContent=msg
  }catch{}
 }
 async function refresh(){
@@ -123,8 +135,11 @@ async function refresh(){
 }
 const el=id=>document.getElementById(id),cv=el('candles'),ctx=cv.getContext('2d'),green='#40d4a9',red='#ff7181';
 const keys=Object.keys(feeds).sort((a,b)=>Number(a.startsWith('DEMO'))-Number(b.startsWith('DEMO')));
-let profile='Intraday',pair=keys[0],limit=64,offset=0;
-function load(){try{const s=JSON.parse(sessionStorage.getItem('cobotfutures11'));if(s&&keys.includes(s[0])){pair=s[0];profile=s[1];el('tf').value=s[2];limit=s[3];offset=s[4]||0}}catch{}}
+const bitcoin='PF_XBTUSD';
+if(!keys.includes(bitcoin))keys.unshift(bitcoin);
+let profile='Intraday',pair=bitcoin,limit=64,offset=0;
+function load(){try{const s=JSON.parse(sessionStorage.getItem('cobotfutures11'));if(s&&s[5]===boot&&keys.includes(s[0])&&!s[0].startsWith('DEMO')&&(performance.getEntriesByType('navigation')[0]?.type==='reload'||location.hash==='#paper')){pair=s[0];profile=s[1];el('tf').value=s[2];limit=s[3];offset=s[4]||0}}catch{}}
+const boot='@boot';
 load();
 try{selected=Number(sessionStorage.getItem('paperChoice15'))||null}catch{}
 const fmt=x=>x.toLocaleString('nl-NL',{maximumSignificantDigits:7}),dt=t=>new Date(t).toLocaleString('nl-NL',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}),pct=b=>100*(b[4]/b[1]-1);
@@ -148,7 +163,7 @@ function render(){
  btn.onclick=()=>{offset=0;pair=k;allMarkets=false;selected=null;if(k.startsWith('DEMO'))select(k.includes('ETH')?'Swing':'Intraday');else render()};el('markets').append(btn)});
  el('marketName').textContent=pair.replace('DEMO_','').replace('PF_','')+' · '+tf;
  const demo=pair.startsWith('DEMO'),b=series(pair,tf).slice(-1)[0];
- el('source').textContent=demo?'DEMO · fictieve data':b?'Kraken · laatste candle vanaf '+dt(b[0]):'Geen koersdata';
+ el('source').textContent=demo?'DEMO · fictieve data':b?'Kraken · laatste candle vanaf '+dt(b[0]):'Wachten op Kraken-data';
  const tick=current.ticks[pair], forming=b&&b.length===6?b:null;
  if(!demo&&b){
   const age=tick?Math.max(0,Math.floor((current.now-tick[0])/1000)):null;
@@ -163,6 +178,25 @@ function render(){
  el('context').textContent=profile==='Swing'?'4H-zones · 1H-signalen':'1H-zones · 15m-signalen';
  draw()
 }
+function paintContext(c,data,dx,W,H,y,line,label){
+ const x=t=>{const i=data.findIndex(b=>b[0]>=t);return i<0?W:i*dx};
+ const start=x(c.start),end=x(c.pattern[0][0]);
+ ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+ if(end>start){
+  for(const [a,b,col,name] of [[c.high,c.eq,'#ff8795','Premium'],[c.eq,c.low,'#5edac4','Discount']]){
+   ctx.fillStyle=col+'0d';ctx.fillRect(start,y(a),end-start,y(b)-y(a));
+   if(end-start>100)label(name,start+6,(y(a)+y(b))/2,col)
+  }
+ }
+ ctx.setLineDash([5,5]);
+ for(const [v,col,name,from] of [[c.eq,'#acb8d5','EQ',start],[c.ph?.[1],'#ffbc74','Top',c.ph?x(c.ph[0]):0],[c.pl?.[1],'#73caff','Bodem',c.pl?x(c.pl[0]):0]]){
+  if(v==null||from>=W)continue;
+  line(from,y(v),W,y(v),col);
+  if(W>450)label(name+' '+fmt(v),Math.min(W-126,Math.max(145,from+5)),y(v)-4,col)
+ }
+ ctx.setLineDash([]);
+ ctx.restore()
+}
 function draw(mx,my){
  const w=cv.clientWidth,h=cv.clientHeight,r=window.devicePixelRatio||1,W=w-83,H=h-29;
  cv.width=w*r;cv.height=h*r;ctx.scale(r,r);ctx.font='11px monospace';
@@ -171,12 +205,15 @@ function draw(mx,my){
  const end=total-offset,data=all.slice(Math.max(0,end-limit),end),n=data.length;
  el('range').textContent=n+' van '+total+' candles'+(offset?' · Historie tot '+dt(data[n-1][0]):'');
  el('plus').disabled=n<=8;el('minus').disabled=n===total;
- try{sessionStorage.setItem('cobotfutures11',JSON.stringify([pair,profile,tf,limit,offset]))}catch{}
+ try{sessionStorage.setItem('cobotfutures11',JSON.stringify([pair,profile,tf,limit,offset,boot]))}catch{}
  el('ohlc').textContent='Geen afgesloten candles beschikbaar';
  const guide=levels(),prices=guide?guide.slice(0,3):[];
  const here=proposals().filter(o=>market(o[1])===pair);
  el('levels').textContent=guide?guide[3]+' · Entry '+fmt(guide[0])+' · SL '+fmt(guide[1])+' · TP '+fmt(guide[2]):
   profile==='Intraday'&&here.length>1?'Long én short · kies een richting bij Paper Trading':profile==='Swing'?'Paper Trading gebruikt Intraday':'';
+ const structure=profile==='Intraday'&&tf==='15m'&&!offset&&el('structure').checked&&remaining()?current.contexts?.[pair]:null;
+ if(structure)prices.push(structure.high,structure.low);
+ el('rangeInfo').textContent=structure?'24 × 15m vóór C1 · Laag '+fmt(structure.low)+' · EQ '+fmt(structure.eq)+' · Hoog '+fmt(structure.high)+' · Laatste swingtop '+(structure.ph?fmt(structure.ph[1]):'—')+' · Swingbodem '+(structure.pl?fmt(structure.pl[1]):'—'):'';
  if(!n||W<20)return;
  const lo=Math.min(...prices,...data.map(b=>b[3])),hi=Math.max(...prices,...data.map(b=>b[2])),span=(hi-lo||hi*.01)*1.22;
  const y=v=>H/2-(v-(hi+lo)/2)*H/span,dx=W/n;
@@ -184,6 +221,7 @@ function draw(mx,my){
  function label(s,x,t,color='#94a5bc'){ctx.fillStyle=color;ctx.fillText(s,x,t)}
  for(let i=0;i<7;i++){const t=14+(H-28)*i/6;line(0,t,W,t,'#213040');label(fmt((hi+lo)/2+(H/2-t)*span/H),W+6,t+4)}
  ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+ if(structure)paintContext(structure,data,dx,W,H,y,line,label);
  for(const [k,type,a,b,state] of zones){
  if(k!==profile+' '+pair||!el(type.toLowerCase()).checked||state==='Voorstel'&&!el('proposed').checked)continue;
  const col=type==='Demand'?green:red;
@@ -200,13 +238,26 @@ function draw(mx,my){
  ctx.setLineDash([3,4]);line(0,y(last),W,y(last),col);ctx.fillStyle=col;ctx.fillRect(W,y(last)-10,83,20);label(fmt(last),W+4,y(last)+4,'#0c1820');}
  if(guide){
   let lastY=-12;
-  const lines=prices.map((v,i)=>[y(v),['Entry','SL','TP'][i]+' '+fmt(v),['#a3bcff',red,green][i]]).sort((a,b)=>a[0]-b[0]);
+  const lines=prices.slice(0,3).map((v,i)=>[y(v),['Entry','SL','TP'][i]+' '+fmt(v),['#a3bcff',red,green][i]]).sort((a,b)=>a[0]-b[0]);
   lines.forEach(([t,name,col],idx)=>{
    ctx.setLineDash([6,4]);line(0,t,W,t,col);ctx.setLineDash([]);
    const ly=Math.min(H-10-(2-idx)*19,Math.max(11,t,lastY+19));lastY=ly;
    ctx.fillStyle='#09131f';ctx.fillRect(0,ly-9,ctx.measureText(name).width+14,18);
    label(name,6,ly+4,col)
   })
+ }
+ if(structure&&here.length){
+  const c=structure;
+  ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+ for(const [i,b] of c.pattern.entries()){
+  const idx=data.findIndex(row=>row[0]===b[0]);if(idx<0)continue;
+  const mid=(idx+.5)*dx,top=Math.max(11,Math.min(H-42,y(b[2])-17));
+  ctx.fillStyle='#ffcb8022';ctx.fillRect(mid-dx*.45,y(b[2])-4,dx*.9,y(b[3])-y(b[2])+8);
+  const ty=dx<21?H-10-(2-i)*20:top;
+  line(mid,ty,mid,y(b[2]),'#e4b773');
+  ctx.fillStyle='#413323';ctx.fillRect(mid-9,ty-9,18,17);label('C'+(i+1),mid-7,ty+4,'#ffdc9d')
+ }
+  ctx.restore()
  }
  const hover=mx>=0&&mx<W&&my>=0&&my<H,i=hover?Math.floor(mx/dx):n-1;
  if(hover){line((i+.5)*dx,0,(i+.5)*dx,H,'#98afc4');line(0,my,W,my,'#98afc4');ctx.fillStyle='#334a62';ctx.fillRect(W,my-10,83,20);label(fmt((hi+lo)/2+(H/2-my)*span/H),W+4,my+4,'white')}
@@ -269,7 +320,7 @@ el('tf').onchange=()=>{offset=0;render()};
 el('plus').onclick=()=>zoomTo(limit*.8,cv.clientWidth);
 el('minus').onclick=()=>zoomTo(limit*1.25,cv.clientWidth);
 el('reset').onclick=resetView;
-for(const id of ['supply','demand','proposed'])el(id).onchange=()=>draw();
+for(const id of ['supply','demand','proposed','structure'])el(id).onchange=()=>draw();
 el('allOffers').onclick=()=>{allMarkets=!allMarkets;syncPaper()};
 setInterval(()=>{const old=previous;syncPaper();if(old!==previous)render()},1000);
 window.onresize=()=>draw();render();

@@ -2,6 +2,7 @@ import live
 import chart
 import experiment
 import paper
+import context15
 from contextlib import closing
 import taps
 import review
@@ -14,6 +15,7 @@ from html import escape
 from urllib.parse import parse_qs
 
 root = Path(__file__).resolve().parent
+boot = secrets.token_hex(8)
 key = secrets.token_urlsafe()
 url = 'http://127.0.0.1:8765'
 def now():
@@ -101,7 +103,7 @@ def page(db):
     for profile in scanner.PROFILES:
         counts=dict(db.execute("SELECT status,count(*) FROM signals WHERE pair LIKE ? AND source!='Voorbeeld' AND status IS NOT NULL GROUP BY status",(profile+' %',)))
         stats.append(f"{profile} · {counts.get('Goedgekeurd',0)} goedgekeurd · {counts.get('Afgewezen',0)} afgewezen")
-    return html.replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
+    return html.replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -111,9 +113,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local(): return self.send_error(404)
         if self.path=='/live':
-            data=live.snapshot(scanner.watch)
-            with closing(sqlite3.connect(path)) as db:
-                data.update(paper.dashboard(db,data['now']))
+            data=live.snapshot(scanner.display_markets())
+            with closing(sqlite3.connect(path)) as db, db:
+                data.update(paper.dashboard(db,data['now'],scanner.watch))
             data['tail']={k:{tf:bars[-3:] for tf,bars in frames.items()}
                           for k,frames in scanner.charts.items()}
             body=json.dumps(data,allow_nan=False).encode()
@@ -142,8 +144,8 @@ class Handler(BaseHTTPRequestHandler):
                 form={k:v[0] for k,v in parse_qs(body).items()}
                 if form.get('csrf')!=key: return self.send_error(403)
                 if 'paper' in form:
-                    if not paper.approve(db,int(form['paper']),now()):
-                        return self.send_error(409,'Setup verlopen of al verwerkt')
+                    if not paper.approve(db,int(form['paper']),now(),scanner.watch):
+                        return self.send_error(409,'Setup verlopen, geblokkeerd of verwerkt. Vernieuw het dashboard')
                 elif 'tap' in form:
                     if not taps.choose(db,int(form['z']),int(form['until']),form['tap'],form.get('note',''),now()):
                         return self.send_error(409,'Vernieuw de zonebeoordeling')
@@ -185,8 +187,8 @@ if __name__=='__main__':
     path=live.DATA/'journal.sqlite3'
     with closing(sqlite3.connect(path)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.5 · simulatie ·', 'Ingress' if live.HA else url)
-    threading.Thread(target=live.run,args=(lambda:scanner.watch,),daemon=True).start()
+    print('CoBot Futures 1.6 · simulatie ·', 'Ingress' if live.HA else url)
+    threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
     def save(signal):
         with closing(sqlite3.connect(path)) as db, db:
             add(db,signal,'Kraken')
@@ -203,6 +205,7 @@ if __name__=='__main__':
             experiment.observe(db,symbol,rows,seen,step,match,allow)
         if symbol.startswith("Intraday "):
             with closing(sqlite3.connect(path)) as db, db:
+                context15.sample(db,symbol,rows,seen)
                 paper.observe(db,symbol,rows,seen)
     threading.Thread(target=scanner.run,args=(save,submit,measure,tracking),daemon=True).start()
     if not live.HA: webbrowser.open(url)

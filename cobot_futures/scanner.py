@@ -48,6 +48,10 @@ def process(pair,profile,at,feeds,save,submit):
     if signal: save(dict(signal,profile=profile))
     return [(key,*item) for item in bojan(bars,ee,e)]
 
+def display_markets():
+    return tuple(dict.fromkeys(('PF_XBTUSD',*watch))) if watch else ()
+
+
 def run(save,submit,measure=None,tracking=set):
     global status,watch,observations,charts
     while True:
@@ -58,12 +62,14 @@ def run(save,submit,measure=None,tracking=set):
             done=errors=0
             found=[]
             fresh={}
-            for pair in (*watch,*sorted(tracking()-set(watch))):
+            tracked=tracking()
+            display=display_markets()
+            for pair in (*display,*sorted(tracked-set(display))):
                 status=f'Scan bezig · {done} van {2*len(watch)} profielscans'
                 feeds={}
                 sampled={}
                 for tf,step in [('15m',H//4),('1h',H),('4h',4*H)]:
-                    if tf=="4h" and pair not in watch: continue
+                    if tf=="4h" and pair not in display: continue
                     started=int(time.time()*1000)
                     until=end//step*step//1000
                     try:
@@ -71,11 +77,11 @@ def run(save,submit,measure=None,tracking=set):
                         seen=int(time.time()*1000)
                         if started//step==seen//step:
                             sampled[tf]=seen
-                        if pair in watch: live.seed(pair,tf,feeds[tf],seen)
+                        if pair in display: live.seed(pair,tf,feeds[tf],seen)
                     except Exception as exc:
                         print(pair,tf,type(exc).__name__)
                     time.sleep(.35)
-                if measure:
+                if measure and (pair in watch or pair in tracked):
                     for profile,(_,_,tf,step) in PROFILES.items():
                         if tf in sampled:
                             try:
@@ -83,7 +89,7 @@ def run(save,submit,measure=None,tracking=set):
                             except Exception as exc:
                                 print('Meetfout',pair,profile,type(exc).__name__)
                                 errors+=1
-                if pair not in watch: continue
+                if pair not in display: continue
                 fresh[pair]={}
                 for tf,step in [('15m',H//4),('1h',H),('4h',4*H)]:
                     try:
@@ -91,6 +97,7 @@ def run(save,submit,measure=None,tracking=set):
                         if candles and all(0<l<=min(o,c)<=max(o,c)<=h<1e10 for _,o,h,l,c in candles):
                             fresh[pair][tf]=candles
                     except (KeyError,ValueError,TypeError): pass
+                if pair not in watch: continue
                 for profile in PROFILES:
                     try:
                         found.extend(process(pair,profile,end,feeds,save,submit))

@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import bot
 import paper
+import context15
 
 S = paper.STEP
 SYM = 'Intraday PF_XBTUSD'
@@ -19,11 +20,15 @@ class PaperTests(unittest.TestCase):
         self.db.execute("""INSERT INTO trials(symbol,c3,seen,method,entry,stop,target,zone,side)
                          VALUES(?,?,?,'B',100,95,110,'','low')""",(SYM,S,S))
 
+        self.rows=[dict(time=i*S,open=100,high=104,low=96,close=100) for i in range(-26,2)]
+        context15.sample(self.db,SYM,self.rows,S)
+        self.addCleanup(context15.samples.clear)
+
     def enter(self):
         self.assertTrue(paper.approve(self.db,1,S+100))
 
     def scan(self,h,l,o=100,t=2,seen=3):
-        paper.observe(self.db,SYM,[dict(time=t*S,open=o,high=h,low=l,close=o)],seen*S)
+        paper.observe(self.db,SYM,[self.rows[-1],dict(time=t*S,open=o,high=h,low=l,close=o)],seen*S)
 
     def state(self):
         return self.db.execute('SELECT status,pnl FROM paper').fetchone()
@@ -37,7 +42,7 @@ class PaperTests(unittest.TestCase):
 
     def test_future_only(self):
         self.enter()
-        self.scan(150,80,t=1,seen=1)
+        self.scan(103,97,t=1,seen=1)
         self.assertEqual(self.state(),('Wacht',None))
         self.scan(115,98,seen=2)
         self.assertEqual(self.state(),('Open',None))
@@ -84,6 +89,7 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(self.state(),('Datagat',None))
 
     def test_quarter_boundary(self):
+        context15.sample(self.db,SYM,self.rows,2*S-10)
         before = paper.dashboard(self.db,2*S-1)
         self.assertEqual(before['deadline'],2*S)
         self.assertEqual(len(before['offers']),1)
@@ -108,3 +114,63 @@ class PaperTests(unittest.TestCase):
     def test_history_excludes_rejected_measurements(self):
         self.db.execute("UPDATE trials SET outcome='Grens al geraakt'")
         self.assertFalse(paper.history(self.db,2*S))
+
+    def test_algo_short_stop_before_approval(self):
+        self.db.execute("""UPDATE trials SET side='high',entry=0.10093,
+                            stop=0.1012306,target=0.1003288""")
+        bar=self.rows[-1]
+        bar.update(open=.10093,low=.10085,high=.1013,close=.1013)
+        context15.sample(self.db,SYM,self.rows,S+100)
+        self.assertFalse(paper.approve(self.db,1,S+110))
+        self.assertIn('SL geraakt',paper.dashboard(self.db,S+120)['blocked'][0][2])
+        self.assertEqual(self.db.execute('SELECT outcome FROM trials').fetchone(),('Open',))
+
+    def test_stop_touch_then_recovery(self):
+        from unittest.mock import patch
+        with patch.dict(context15.live.bars,{('PF_XBTUSD','15m'):[S,100,103,95,101,True]}):
+            self.assertFalse(paper.approve(self.db,1,S+10))
+        self.assertFalse(paper.dashboard(self.db,S+100)['offers'])
+
+    def test_stop_after_approval(self):
+        self.enter()
+        self.rows[-1]['low']=95
+        context15.sample(self.db,SYM,self.rows,S+200)
+        self.assertEqual(self.state(),('SL vóór instap',None))
+        self.assertEqual(paper.balance(self.db),1000)
+
+    def test_closed_waiting_bar_checked_without_live_view(self):
+        self.enter()
+        self.rows[-1]['low']=94
+        self.scan(111,99)
+        self.assertEqual(self.state(),('SL vóór instap',None))
+
+    def test_gap_in_context(self):
+        context15.sample(self.db,SYM,self.rows[1:],S+1)
+        self.assertFalse(paper.approve(self.db,1,S+2))
+        self.assertIn('Datagat',paper.dashboard(self.db,S+2)['blocked'][0][2])
+        context15.sample(self.db,SYM,self.rows,S+3)
+        self.assertTrue(paper.approve(self.db,1,S+4))
+
+    def test_stale_data(self):
+        self.assertFalse(paper.approve(self.db,1,S+60001))
+        self.assertFalse(paper.approve(self.db,1,S+10,()))
+
+    def test_range_and_score(self):
+        self.rows[6]['low']=94
+        self.rows[15]['high']=106
+        self.rows[25]['low']=93
+        self.rows[26].update(high=106,close=105)
+        ctx=context15.context([context15.candle(b) for b in self.rows[:-1]])
+        self.assertEqual((ctx['eq'],ctx['pl'][1],ctx['ph'][1]),(100,94,106))
+        self.assertEqual(sum(context15.score(ctx,'low','Demand',99).values()),4)
+        self.assertFalse(context15.score(ctx,'high','',99)['Premium'])
+        self.assertFalse(context15.score(ctx,'high','',107)['Premium'])
+
+    def test_xbt_display_does_not_change_watch(self):
+        from unittest.mock import patch
+        with patch.object(bot.scanner,'watch',('PF_ETHUSD',)):
+            self.assertEqual(bot.scanner.display_markets(),('PF_XBTUSD','PF_ETHUSD'))
+            self.assertEqual(bot.scanner.watch,('PF_ETHUSD',))
+        html=bot.page(self.db)
+        self.assertIn("pair=bitcoin",html)
+        self.assertNotIn('@boot',html)
