@@ -111,7 +111,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local(): return self.send_error(404)
         if self.path=='/live':
-            body=json.dumps(live.snapshot(scanner.watch)).encode()
+            data=live.snapshot(scanner.watch)
+            with closing(sqlite3.connect(path)) as db:
+                data.update(paper.dashboard(db,data['now']))
+            data['tail']={k:{tf:bars[-3:] for tf,bars in frames.items()}
+                          for k,frames in scanner.charts.items()}
+            body=json.dumps(data,allow_nan=False).encode()
             mime='application/json'
         elif self.path=='/':
             with closing(sqlite3.connect(path)) as db, db:
@@ -180,7 +185,7 @@ if __name__=='__main__':
     path=live.DATA/'journal.sqlite3'
     with closing(sqlite3.connect(path)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.4 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.5 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(lambda:scanner.watch,),daemon=True).start()
     def save(signal):
         with closing(sqlite3.connect(path)) as db, db:

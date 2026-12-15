@@ -1,3 +1,7 @@
+# 1.5.0 · Grafiek en voorstellen
+
+Marktfilter, grafiekniveaus, aftelklok, terugblik, meldingen in het dashboard en waarschuwingen bij tegengestelde voorstellen. Livecandles blijven zichtbaar bij vertraagde scans.
+
 # 1.4.0 · Paper Trading
 
 Handmatige paperrekening voor Intraday B met journaal en saldocurve.

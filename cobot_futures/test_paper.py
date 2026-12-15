@@ -82,3 +82,29 @@ class PaperTests(unittest.TestCase):
         self.enter()
         self.scan(110,90,t=3,seen=4)
         self.assertEqual(self.state(),('Datagat',None))
+
+    def test_quarter_boundary(self):
+        before = paper.dashboard(self.db,2*S-1)
+        self.assertEqual(before['deadline'],2*S)
+        self.assertEqual(len(before['offers']),1)
+        self.assertFalse(paper.dashboard(self.db,2*S)['offers'])
+        self.assertEqual(len(paper.history(self.db,2*S)),1)
+        self.assertFalse(paper.history(self.db,98*S))
+
+    def test_approved_not_archived(self):
+        self.enter()
+        self.assertFalse(paper.history(self.db,2*S))
+        self.assertEqual(paper.dashboard(self.db,2*S)['positions'][0][-1],'Wacht')
+        self.scan(104,96,seen=2)
+        self.assertEqual(paper.dashboard(self.db,2*S)['positions'][0][2:5],(100,95,110))
+
+    def test_opposite_directions(self):
+        self.db.execute("""INSERT INTO trials(symbol,c3,seen,method,entry,stop,target,zone,side)
+                         VALUES(?,?,?,'B',100,105,90,'','high')""",(SYM,S,S))
+        self.assertEqual(len(paper.dashboard(self.db,S)['offers']),2)
+        self.enter()
+        self.assertFalse(paper.approve(self.db,2,S+101))
+
+    def test_history_excludes_rejected_measurements(self):
+        self.db.execute("UPDATE trials SET outcome='Grens al geraakt'")
+        self.assertFalse(paper.history(self.db,2*S))

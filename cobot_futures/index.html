@@ -1,12 +1,17 @@
 <!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CoBot Futures</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#090e15;color:#e8eef6;font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif;font-variant-numeric:tabular-nums}main,header{max-width:1520px;margin:auto;padding:20px 3%}header,.bar,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #253142}header strong{letter-spacing:2px;font-size:17px}em{font-style:normal;color:#42e3b2;background:#14332f;padding:5px 10px;border-radius:6px;letter-spacing:1px;font-size:11px}nav{margin-left:auto}a{color:#bac9d8;text-decoration:none}a:hover,summary:hover{color:#49ddb1}h1,h2,h3{line-height:1.3;margin:18px 0 10px}h1,h2{font-size:20px}p,small,details,#ohlc{color:#9eafc5}small{font-size:12px}strong{color:#eaf1fa}article,section,aside{background:#101924;border:1px solid #243141;border-radius:12px;padding:18px;min-width:0}article{margin:12px 0;overflow-wrap:anywhere}button,input,select{font:inherit;border:1px solid transparent;border-radius:7px;padding:8px 12px;margin:3px 0;cursor:pointer;background:#223044;color:#dfeafa}button:hover,select:hover{border-color:#5acfb4}button[name=action][value=Goedgekeurd],button[name=review][value=Goedkeuren],button.on,button[name=tap]:first-of-type{background:#50dfb1;color:#052b22;font-weight:600}.alt{color:#ffc0bf;background:#372530}input{width:100%;cursor:text}summary{cursor:pointer}details{padding:10px 0}b{float:right;color:#59debc}.grid{display:grid;grid-template-columns:minmax(0,1fr) 286px;gap:16px;margin:14px 0}.right{margin-left:auto}canvas{width:100%;display:block;height:420px;touch-action:none;cursor:crosshair}#markets{max-height:474px;overflow:auto}#markets button{width:100%;display:flex;justify-content:space-between;align-items:center;background:transparent;border-bottom:1px solid #233041;border-radius:0;text-align:left;font-size:13px}#markets .chosen{background:#1b3341;border-left:3px solid #48dfb4}#ohlc{min-height:24px;font:12px/1.6 monospace;margin:10px 0}#price{font-size:24px;font-weight:600}.up{color:#49dbae}.down{color:#ff7a86}#lower{display:grid;grid-template-columns:1fr 1fr;gap:20px}#lower>div{min-width:0}label{display:inline-block}#legend{font-size:12px;color:#aab8ca}#legend input{width:auto}#legend label{margin-right:15px}#marketName{font-size:17px}#source{color:#efc074}#markets small{display:block}button+button{margin-left:4px}#markets button{margin-left:0}@media(max-width:900px){.grid,#lower{grid-template-columns:1fr}#markets{max-height:160px}nav{margin:0}canvas{height:320px}section{padding:10px}.bar{gap:6px}button{padding:7px 9px}}
-#paper table,#analyse table{width:100%;text-align:right;white-space:nowrap}#paper td,#paper th,#analyse td,#analyse th{padding:8px;border-bottom:1px solid #293544}#paper th,#analyse th{color:#55dbb6}</style>
+#paper table,#analyse table{width:100%;text-align:right;white-space:nowrap}#paper td,#paper th,#analyse td,#analyse th{padding:8px;border-bottom:1px solid #293544}#paper th,#analyse th{color:#55dbb6}#offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px}
+#offers article{margin:0;background:#0b141f;border:1px solid #2c4154}
+#offers form{display:inline-block;margin-left:6px}#offers button[name=paper]{background:#55dbb6;color:#08221b}
+#notice:not([hidden]){display:block;background:#14332f;color:#78f3cd;padding:10px;border-radius:8px}
+#clock{color:#ffd184;font-variant-numeric:tabular-nums}#levels{color:#b6caf3}
+</style>
 <header><svg width="32" height="32" viewBox="0 0 32 32"><path d="M27 8L17 3 5 10v12l12 7 10-6M11 18l5-6 4 5 8-10" fill="none" stroke="#50dfb1" stroke-width="3"/></svg><strong>CoBot Futures</strong><em>SIMULATIE</em><nav><a href="#paper">Paper Trading</a><a href="#analyse">A/B-analyse</a><a href="#chart">Grafiek</a><a href="#zones">Zones</a><a href="#signals">Signalen (@count)</a><a href="#journal">Journal</a><a href="./">↻ Vernieuwen</a></nav></header>
 <main><div class="bar"><strong>Kraken Futures</strong><small>@scan</small><small class="right">Signalen op gesloten candles · lokale tijd</small></div>
-<div class="bar"><small id="stream">Stream controleren…</small><small class="right" id="health"></small></div><div class="grid" id="chart"><section><div class="bar"><button id="intraday">Intraday</button><button id="swing">Swing</button><select id="tf" aria-label="Interval"><option>15m</option><option>1h</option><option>4h</option></select><span class="right"></span><button id="minus" aria-label="Uitzoomen">−</button><button id="plus" aria-label="Inzoomen">+</button><button id="reset">Reset</button></div>
+<div class="bar"><small id="stream">Stream controleren…</small><small class="right" id="health"></small></div><a id="notice" role="status" aria-live="polite" href="#paper" hidden></a><div class="grid" id="chart"><section><div class="bar"><button id="intraday">Intraday</button><button id="swing">Swing</button><select id="tf" aria-label="Interval"><option>15m</option><option>1h</option><option>4h</option></select><span class="right"></span><button id="minus" aria-label="Uitzoomen">−</button><button id="plus" aria-label="Inzoomen">+</button><button id="reset">Reset</button></div>
 <div class="bar"><strong id="marketName"></strong><span id="price"></span><span id="change"></span><small id="source"></small></div>
-<div id="ohlc"></div><canvas id="candles" aria-label="Candlestickgrafiek met MM-zones"></canvas><small id="range"></small> <small> · Scroll of knijp om te zoomen · Sleep voor historie · Dubbelklik voor reset</small>
+<div id="levels"></div><div id="ohlc"></div><canvas id="candles" aria-label="Candlestickgrafiek met MM-zones"></canvas><small id="range"></small> <small> · Scroll of knijp om te zoomen · Sleep voor historie · Dubbelklik voor reset</small>
 <div id="legend"><label class="up"><input id="demand" type="checkbox" checked> Demand</label><label class="down"><input id="supply" type="checkbox" checked> Supply</label><label><input id="proposed" type="checkbox" checked> Voorstellen</label><span id="context"></span></div></section>
 <aside><strong>Markten</strong><br><small>Top 20 op 24u-volume · % laatste candle</small><div id="markets"></div></aside></div>
 <small>Profielkeuze geldt voor de grafiek. De lijsten hieronder tonen beide profielen. Goedkeuring plaatst geen order.</small>
@@ -27,19 +32,92 @@
 </div></div></main><script>
 const [feeds,zones]=@data;
 let current={ticks:{},bars:{},now:0,state:'Wachten'};
+const steps={'15m':900000,'1h':3600000,'4h':14400000};
 function series(k,tf){
- const base=feeds[k][tf]||[], bar=current.bars[k]?.[tf];
- if(!bar||!base.length||bar[0]-base[base.length-1][0]!==({'15m':900000,'1h':3600000,'4h':14400000})[tf])return base;
- return base.concat([bar]);
+ const base=feeds[k]?.[tf]||[], bar=current.bars[k]?.[tf];
+ if(!bar)return base;
+ return [...base.filter(x=>x[0]<bar[0]),bar];
+}
+let allMarkets=false,selected=null,previous='',heartbeat=0,priorIds=null;
+const market=s=>s.split(' ')[1],shortName=s=>market(s).replace(/^PF_/,'');
+const direction=s=>s==='low'?'Long':'Short';
+function remaining(){
+ return Math.max(0,Math.ceil(((current.deadline||0)-current.now-(Date.now()-heartbeat))/1000))
+}
+function proposals(){
+ return remaining()?current.offers||[]:[]
+}
+function levels(){
+ if(profile!=='Intraday'||offset)return null;
+ const pos=current.positions?.find(p=>market(p[0])===pair);
+ if(pos)return pos[2]?[pos[2],pos[3],pos[4],'Open · '+direction(pos[1])]:null;
+ const choices=proposals().filter(o=>market(o[1])===pair);
+ const o=choices.find(o=>o[0]===selected)||(choices.length===1?choices[0]:null);
+ return o?[o[5],o[6],o[7],'Indicatie · '+direction(o[3])]:null
+}
+function syncPaper(){
+ if(!remaining())el('notice').hidden=true;
+ const left=remaining(),items=proposals(),list=items.filter(o=>allMarkets||market(o[1])===pair);
+ el('clock').textContent=!current.now?'Geen verbinding':left?'Nog '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' tot sluiting':'Verlopen · wacht op scan';
+ const signature=JSON.stringify([pair,profile,allMarkets,selected,list,current.deadline,!!left]);
+ if(previous===signature)return;
+ previous=signature;
+ el('allOffers').textContent=allMarkets?'Alleen selectie':'Alle markten ('+items.length+')';
+ el('marketFilter').textContent=allMarkets?'Alle markten':pair.replace(/^PF_/,'');
+ let count=0;
+ for(const row of el('archive').querySelectorAll('tr[data-market]')){
+  row.hidden=!allMarkets&&row.dataset.market!==pair;if(!row.hidden)count++
+ }
+ el('noHistory').hidden=count>0;
+ const box=el('offers');box.replaceChildren();
+ if(!list.length)box.textContent=current.now?'Geen actief 15m-voorstel voor deze selectie.':'Geen actuele voorstellen beschikbaar.';
+ for(const [id,sym,c3,side,zone,e,s,g] of list){
+  const conflict=list.some(x=>x[1]===sym&&x[3]!==side);
+  const card=document.createElement('article'),title=document.createElement('strong'),info=document.createElement('p'),show=document.createElement('button');
+  title.textContent=shortName(sym)+' · '+direction(side)+' · '+(zone||'Buiten zone');
+  if(conflict){title.textContent+=' · ⚠ Long én short';title.style.color='#ffc478'}
+  info.textContent='Indicatie '+fmt(e)+'   ·   SL '+fmt(s)+'   ·   TP '+fmt(g);
+  show.textContent='Bekijk op grafiek';show.disabled=!keys.includes(market(sym));
+  show.onclick=()=>{selected=id;try{sessionStorage.setItem('paperChoice15',id)}catch{}pair=market(sym);allMarkets=false;select('Intraday');el('chart').scrollIntoView()};
+  const form=el('approve').content.firstElementChild.cloneNode(true);
+  form.querySelector('button').value=id;
+  form.onsubmit=()=>remaining()>0&&proposals().some(o=>o[0]===id);
+  if(selected===id&&pair===market(sym))card.style.borderColor=green;
+  card.append(title,info,show,form);box.append(card)
+ }
+}
+function receive(){
+ heartbeat=Date.now();
+ for(const [k,frames] of Object.entries(current.tail||{})){
+  if(!feeds[k]){feeds[k]={};keys.unshift(k);previous=""}
+  for(const [tf,tail] of Object.entries(frames)){
+   const bars=new Map((feeds[k][tf]||[]).map(b=>[b[0],b]));
+   tail.forEach(b=>bars.set(b[0],b));
+   feeds[k][tf]=Array.from(bars.values()).sort((a,b)=>a[0]-b[0]).slice(-96)
+  }
+ }
+ const ids=current.offers.map(o=>o[0]);
+ try{priorIds??=JSON.parse(sessionStorage.getItem('paperSeen15'));sessionStorage.setItem('paperSeen15',JSON.stringify(ids))}catch{}
+ const fresh=current.offers.filter(o=>priorIds&&!priorIds.includes(o[0]));
+ priorIds=ids;
+ if(fresh.length){
+  const msg='Nieuw · '+fresh.map(o=>shortName(o[1])+' '+direction(o[3])).join('  ·  ');
+  el('notice').textContent=msg;el('notice').hidden=false;
+  try{sessionStorage.setItem('paperNotice',JSON.stringify([current.deadline,msg]))}catch{}
+ }
+ try{
+  const [until,msg]=JSON.parse(sessionStorage.getItem('paperNotice')||'[0,""]');
+  el('notice').hidden=until<=current.now||!ids.length;el('notice').textContent=msg
+ }catch{}
 }
 async function refresh(){
  try{
   const response=await fetch('./live',{cache:'no-store',signal:AbortSignal.timeout(6000)});
   if(!response.ok)throw Error();
-  current=await response.json();
+  current=await response.json();receive();
   el('health').textContent=current.stats;
   el('stream').textContent='Kraken WS · '+current.state;
- }catch{current={ticks:{},bars:{},now:0};el('stream').textContent='Verbinding weg · historische data';el('health').textContent=''}
+ }catch{current={ticks:{},bars:{},now:0};el('stream').textContent='Verbinding weg · historische data';el('health').textContent='';el('notice').hidden=true}
  const scroll=el('markets').scrollTop;render();el('markets').scrollTop=scroll;
  setTimeout(refresh,2000)
 }
@@ -48,6 +126,7 @@ const keys=Object.keys(feeds).sort((a,b)=>Number(a.startsWith('DEMO'))-Number(b.
 let profile='Intraday',pair=keys[0],limit=64,offset=0;
 function load(){try{const s=JSON.parse(sessionStorage.getItem('cobotfutures11'));if(s&&keys.includes(s[0])){pair=s[0];profile=s[1];el('tf').value=s[2];limit=s[3];offset=s[4]||0}}catch{}}
 load();
+try{selected=Number(sessionStorage.getItem('paperChoice15'))||null}catch{}
 const fmt=x=>x.toLocaleString('nl-NL',{maximumSignificantDigits:7}),dt=t=>new Date(t).toLocaleString('nl-NL',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}),pct=b=>100*(b[4]/b[1]-1);
 function select(p){
  offset=0;profile=p;el('tf').value=p==='Swing'?'1h':'15m';
@@ -55,6 +134,7 @@ function select(p){
  render()
 }
 function render(){
+ syncPaper();
  const tf=el('tf').value;
 
  el('intraday').className=profile==='Intraday'?'on':'';
@@ -64,7 +144,8 @@ function render(){
  const b=series(k,tf).slice(-1)[0],btn=document.createElement('button');
  btn.className=k===pair?'chosen':'';
  btn.innerHTML='<span>'+k.replace('PF_','').replace('DEMO_','Demo · ')+'</span>'+(b?'<span class="'+(pct(b)>=0?'up':'down')+'">'+fmt(b[4])+'<small>'+pct(b).toFixed(2)+'%</small></span>':'—');
- btn.onclick=()=>{offset=0;pair=k;if(k.startsWith('DEMO'))select(k.includes('ETH')?'Swing':'Intraday');else render()};el('markets').append(btn)});
+ if(proposals().some(o=>market(o[1])===k))btn.firstChild.textContent+=' •';
+ btn.onclick=()=>{offset=0;pair=k;allMarkets=false;selected=null;if(k.startsWith('DEMO'))select(k.includes('ETH')?'Swing':'Intraday');else render()};el('markets').append(btn)});
  el('marketName').textContent=pair.replace('DEMO_','').replace('PF_','')+' · '+tf;
  const demo=pair.startsWith('DEMO'),b=series(pair,tf).slice(-1)[0];
  el('source').textContent=demo?'DEMO · fictieve data':b?'Kraken · laatste candle vanaf '+dt(b[0]):'Geen koersdata';
@@ -73,6 +154,10 @@ function render(){
   const age=tick?Math.max(0,Math.floor((current.now-tick[0])/1000)):null;
   el('source').textContent=(forming?(forming[5]?'Lopend':'Lopend · gedeeltelijk'):'Historisch')+' · '+dt(b[0])+(age===null?' · geen tick':' · trade '+age+'s geleden'+(age>60?' · verouderd':''));
  }
+ const sequence=series(pair,tf);
+ const gap=sequence.some((x,i)=>i&&x[0]-sequence[i-1][0]>steps[tf]);
+ if(!demo&&gap)el('source').textContent+=' · Datagat, wacht op aanvulling';
+ if(!demo&&!forming&&tick&&current.now-tick[0]<60000)el('source').textContent+=' · Laatste trade '+fmt(tick[1]);
  el('price').textContent=b?fmt(b[4]):'—';el('change').textContent=b?pct(b).toFixed(2)+'%':'';
  el('change').className=b&&pct(b)>=0?'up':'down';
  el('context').textContent=profile==='Swing'?'4H-zones · 1H-signalen':'1H-zones · 15m-signalen';
@@ -88,8 +173,12 @@ function draw(mx,my){
  el('plus').disabled=n<=8;el('minus').disabled=n===total;
  try{sessionStorage.setItem('cobotfutures11',JSON.stringify([pair,profile,tf,limit,offset]))}catch{}
  el('ohlc').textContent='Geen afgesloten candles beschikbaar';
+ const guide=levels(),prices=guide?guide.slice(0,3):[];
+ const here=proposals().filter(o=>market(o[1])===pair);
+ el('levels').textContent=guide?guide[3]+' · Entry '+fmt(guide[0])+' · SL '+fmt(guide[1])+' · TP '+fmt(guide[2]):
+  profile==='Intraday'&&here.length>1?'Long én short · kies een richting bij Paper Trading':profile==='Swing'?'Paper Trading gebruikt Intraday':'';
  if(!n||W<20)return;
- const lo=Math.min(...data.map(b=>b[3])),hi=Math.max(...data.map(b=>b[2])),span=(hi-lo||hi*.01)*1.22;
+ const lo=Math.min(...prices,...data.map(b=>b[3])),hi=Math.max(...prices,...data.map(b=>b[2])),span=(hi-lo||hi*.01)*1.22;
  const y=v=>H/2-(v-(hi+lo)/2)*H/span,dx=W/n;
  function line(a,b,c,d,col){ctx.beginPath();ctx.strokeStyle=col;ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke()}
  function label(s,x,t,color='#94a5bc'){ctx.fillStyle=color;ctx.fillText(s,x,t)}
@@ -109,6 +198,16 @@ function draw(mx,my){
  line(x,y(u),x,y(l),col);ctx.fillStyle=col;ctx.fillRect(x-dx*.33,Math.min(y(o),y(c)),Math.max(1,dx*.66),Math.max(1,Math.abs(y(c)-y(o))))});
  if(!offset){const last=data[n-1][4],col=pct(data[n-1])>=0?green:red;
  ctx.setLineDash([3,4]);line(0,y(last),W,y(last),col);ctx.fillStyle=col;ctx.fillRect(W,y(last)-10,83,20);label(fmt(last),W+4,y(last)+4,'#0c1820');}
+ if(guide){
+  let lastY=-12;
+  const lines=prices.map((v,i)=>[y(v),['Entry','SL','TP'][i]+' '+fmt(v),['#a3bcff',red,green][i]]).sort((a,b)=>a[0]-b[0]);
+  lines.forEach(([t,name,col],idx)=>{
+   ctx.setLineDash([6,4]);line(0,t,W,t,col);ctx.setLineDash([]);
+   const ly=Math.min(H-10-(2-idx)*19,Math.max(11,t,lastY+19));lastY=ly;
+   ctx.fillStyle='#09131f';ctx.fillRect(0,ly-9,ctx.measureText(name).width+14,18);
+   label(name,6,ly+4,col)
+  })
+ }
  const hover=mx>=0&&mx<W&&my>=0&&my<H,i=hover?Math.floor(mx/dx):n-1;
  if(hover){line((i+.5)*dx,0,(i+.5)*dx,H,'#98afc4');line(0,my,W,my,'#98afc4');ctx.fillStyle='#334a62';ctx.fillRect(W,my-10,83,20);label(fmt((hi+lo)/2+(H/2-my)*span/H),W+4,my+4,'white')}
  const [t,o,u,l,c]=data[i];el('ohlc').textContent=dt(t)+'    O '+fmt(o)+'   H '+fmt(u)+'   L '+fmt(l)+'   C '+fmt(c)
@@ -171,6 +270,8 @@ el('plus').onclick=()=>zoomTo(limit*.8,cv.clientWidth);
 el('minus').onclick=()=>zoomTo(limit*1.25,cv.clientWidth);
 el('reset').onclick=resetView;
 for(const id of ['supply','demand','proposed'])el(id).onchange=()=>draw();
+el('allOffers').onclick=()=>{allMarkets=!allMarkets;syncPaper()};
+setInterval(()=>{const old=previous;syncPaper();if(old!==previous)render()},1000);
 window.onresize=()=>draw();render();
 refresh();setInterval(()=>{if(!points.size&&!document.querySelector('details[open],input:checked:not(#legend input),input:focus,select:focus')&&![...document.querySelectorAll('input[name=note]')].some(x=>x.value))location.reload()},30000);
 </script></html>

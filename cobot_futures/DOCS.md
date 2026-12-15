@@ -1,3 +1,9 @@
+# 1.5.0 · Grafiek en voorstellen
+
+Selecteer een markt in de grafiek. De stip geeft een actueel Intraday-voorstel aan. Met Alle markten zie je de overige voorstellen. Bij tegengestelde richtingen kies je met Bekijk op grafiek welke niveaus je wilt bekijken. Deze knop keurt niets goed. De lijnen tonen indicatieve niveaus tot de kwartiergrens of de feitelijke simulatie na instap. Ze verdwijnen bij terugscrollen. De rode en groene vlakken zijn zones.
+
+Het geopende dashboard controleert elke twee seconden op wijzigingen. Nieuwe voorstellen na de eerste meting verschijnen boven de grafiek. Geen externe pushmeldingen. De aftelklok gebruikt de servertijd. De terugblik reconstrueert de laatste 24 uur uit B-metingen bij het laden van de pagina. Vernieuw voor de nieuwste historie. Een ontbrekende candle wordt gemeld en waar mogelijk na de scan aangevuld. Gedeeltelijke candles zijn alleen voor weergave.
+
 # 1.4.0 · Paper Trading
 
 Maak een back-up inclusief appgegevens en werk de bestaande installatie bij zonder verwijderen. Dezelfde journal.sqlite3 krijgt een aparte tabel paper. Controleer na de herstart of je A/B-historie zichtbaar is.

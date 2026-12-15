@@ -14,6 +14,27 @@ def init(db):
                   WHERE status IN ('Open','Wacht')""")
 
 
+    db.execute("CREATE INDEX IF NOT EXISTS paper_lookup ON trials(method,c3,symbol)")
+
+
+def dashboard(db, now):
+    active = candidates(db, now)
+    positions = db.execute("""SELECT symbol,side,entry,stop,target,status FROM paper
+        WHERE status IN ('Open','Wacht')""").fetchall()
+    return dict(offers=active, positions=positions, deadline=(now//STEP+1)*STEP)
+
+
+def history(db, now):
+    # Reconstruct eligible B observations, never present them as actionable.
+    end = now//STEP*STEP
+    return db.execute("""SELECT symbol,c3,side,entry,stop,target FROM trials t
+        WHERE method='B' AND symbol LIKE 'Intraday %' AND c3>=? AND c3<?
+        AND outcome!='Grens al geraakt'
+        AND NOT EXISTS (SELECT 1 FROM paper p WHERE p.symbol=t.symbol AND
+        (p.c3=t.c3 OR (p.approved<=t.seen AND (p.ended IS NULL OR p.ended>=t.c3+?))))
+        ORDER BY c3 DESC""",(end-96*STEP,end,STEP)).fetchall()
+
+
 def balance(db):
     return round(1000 + db.execute('SELECT coalesce(sum(pnl),0) FROM paper').fetchone()[0], 2)
 
@@ -107,10 +128,10 @@ def render(db, now, stamp):
         return escape(symbol.split()[-1]) + (' · Long' if side=='low' else ' · Short')
     def fmt(x):
         return '—' if x is None else f'{x:.9g}'
-    offers = ''.join(f'''<form method="post"><strong>{label(sym,side)}</strong>
-        {escape(zone) or 'Buiten zone'} · Indicatie {fmt(e)} · SL {fmt(s)} · TP {fmt(g)}
-        <button name="paper" value="{i}">Papertrade goedkeuren</button></form>'''
-        for i,sym,_,side,zone,e,s,g in candidates(db,now))
+    archive = ''.join(f'''<tr data-market="{escape(sym.split()[-1])}">
+        <td>{stamp(t+STEP)}</td><td>{label(sym,side)}</td><td>{fmt(e)}</td>
+        <td>{fmt(s)}</td><td>{fmt(g)}</td></tr>'''
+        for sym,t,side,e,s,g in history(db,now))
     rows = []
     for sym,side,zone,start,risk,e,s,g,state,x,end,pnl in db.execute("""
         SELECT symbol,side,zone,start,risk,entry,stop,target,status,exit,ended,pnl
@@ -126,9 +147,16 @@ def render(db, now, stamp):
     {curve(values) if count else '<p>De saldocurve verschijnt na de eerste afgeronde trade.</p>'}
     <h3>Intraday · Bojan B na sluiting C3</h3>
     <small>1H-zones eerst · 1% per positie · 2R doel · bruto, zonder kosten, funding of valuta-effect.
-    Goedkeuren tot {stamp((now//STEP+1)*STEP)}. Instap op de volgende 15m-open, TP wordt herberekend.
+    Goedkeuring geldt tot de volgende kwartiergrens. Instap op de volgende 15m-open, TP wordt herberekend.
     SL en TP worden na candlesluiting verwerkt. Bij beide in één candle telt SL eerst, tenzij de opening uitsluitsel geeft.</small>
-    {offers or '<p>Geen nieuwe setups in deze candle.</p>'}
+    <div class="bar"><strong id="marketFilter"></strong><span id="clock"></span>
+    <button id="allOffers" type="button">Alle markten</button></div>
+    <div id="offers">Voorstellen laden…</div>
+    <template id="approve"><form method="post"><button name="paper">Papertrade goedkeuren</button></form></template>
+    <details id="archive"><summary>Verlopen voorstellen · 24 uur</summary>
+    <small>Gereconstrueerd uit B-metingen, zonder goedgekeurde setups. Indicatieve niveaus.</small>
+    <div style="overflow:auto"><table><tr><th>Verlopen om</th><th>Markt</th><th>Entry</th><th>SL</th><th>TP</th></tr>
+    {archive}</table></div><p id="noHistory">Geen verlopen voorstellen.</p></details>
     <h3>Posities en journaal · laatste 100</h3><div style="overflow:auto"><table><tr>
     <th>Markt</th><th>Status</th><th>Start</th><th>Entry</th><th>SL</th><th>TP</th>
     <th>Risico</th><th>Exit</th><th>Einde</th><th>P&amp;L</th><th>Zone</th></tr>
