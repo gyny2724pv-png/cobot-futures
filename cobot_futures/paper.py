@@ -1,0 +1,135 @@
+"""Local practice account. Only closed 15m candles can settle a position."""
+from html import escape
+
+STEP = 900000
+
+
+def init(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS paper(
+        id INTEGER PRIMARY KEY, symbol TEXT, c3 INTEGER, side TEXT, zone TEXT,
+        approved INTEGER, start INTEGER, cursor INTEGER, risk REAL, stop REAL,
+        entry REAL, target REAL, status TEXT DEFAULT 'Wacht', exit REAL,
+        ended INTEGER, pnl REAL, UNIQUE(symbol,c3))""")
+    db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS paper_active ON paper(symbol)
+                  WHERE status IN ('Open','Wacht')""")
+
+
+def balance(db):
+    return round(1000 + db.execute('SELECT coalesce(sum(pnl),0) FROM paper').fetchone()[0], 2)
+
+
+def candidates(db, now):
+    return db.execute("""SELECT rowid,symbol,c3,side,zone,entry,stop,target FROM trials
+        WHERE method='B' AND symbol LIKE 'Intraday %' AND outcome='Open'
+        AND c3=? AND seen<=? AND NOT EXISTS
+        (SELECT 1 FROM paper p WHERE p.symbol=trials.symbol AND
+        (p.c3=trials.c3 OR p.status IN ('Open','Wacht')))
+        ORDER BY zone<>'' DESC, symbol""", (now//STEP*STEP, now)).fetchall()
+
+
+def approve(db, rid, now):
+    if not db.in_transaction:
+        db.execute('BEGIN IMMEDIATE')
+    risk = round(balance(db)*.01, 2)
+    for i, symbol, c3, side, zone, _, stop, _ in candidates(db, now):
+        if i == rid and risk > 0:
+            start = c3 + STEP
+            db.execute("""INSERT INTO paper(symbol,c3,side,zone,approved,start,cursor,risk,stop)
+                          VALUES(?,?,?,?,?,?,?,?,?)""",
+                       (symbol,c3,side,zone,now,start,start,risk,stop))
+            return True
+    return False
+
+
+def observe(db, symbol, rows, seen):
+    trade = db.execute("""SELECT id,side,start,cursor,risk,stop,entry,target FROM paper
+                          WHERE symbol=? AND status IN ('Open','Wacht')""",(symbol,)).fetchone()
+    if not trade:
+        return
+    i,side,start,cursor,risk,stop,entry,target = trade
+    sign = 1 if side == 'low' else -1
+    bars = {int(b['time']): b for b in rows}
+    for t in range(cursor, seen//STEP*STEP+1, STEP):
+        if t not in bars:
+            if t < seen//STEP*STEP:
+                db.execute("UPDATE paper SET status='Datagat',ended=? WHERE id=?", (t,i))
+            break
+        o,h,l,c = (float(bars[t][k]) for k in ('open','high','low','close'))
+        if not 0 < l <= min(o,c) <= max(o,c) <= h < 1e10:
+            break
+        if entry is None:
+            entry = o
+            target = entry + 2*(entry-stop)
+            if sign*(entry-stop) <= 0 or target <= 0:
+                db.execute("UPDATE paper SET status='Vervallen',ended=? WHERE id=?", (t,i))
+                break
+            db.execute("UPDATE paper SET entry=?,target=?,status='Open' WHERE id=?",
+                       (entry,target,i))
+        if t+STEP > seen:
+            break
+        sl,tp = (l<=stop,h>=target) if sign==1 else (h>=stop,l<=target)
+        if sign*(o-stop) <= 0:
+            status,price = 'SL',o
+        elif sign*(o-target) >= 0:
+            status,price = 'TP',target
+        elif sl:
+            status,price = ('SL · beide' if tp else 'SL'),stop
+        elif tp:
+            status,price = 'TP',target
+        else:
+            db.execute('UPDATE paper SET cursor=? WHERE id=?',(t+STEP,i))
+            continue
+        pnl = round(risk*(price-entry)/(entry-stop),2)
+        db.execute('UPDATE paper SET status=?,exit=?,ended=?,pnl=? WHERE id=?',
+                   (status,price,t+STEP,pnl,i))
+        break
+
+
+def curve(values):
+    lo,hi = min(values),max(values)
+    points = ' '.join(f'{4+592*i/(len(values)-1):.2f},{84-76*(v-lo)/(hi-lo or 1):.2f}'
+                      for i,v in enumerate(values))
+    return f'''<svg viewBox="0 0 600 92" style="width:100%;max-width:680px" role="img"
+    aria-label="Gerealiseerd saldo per trade"><polyline points="{points}" fill="none"
+    stroke="#55dbb6" stroke-width="2"/></svg><br><small>Laag € {lo:.2f} · Hoog € {hi:.2f}</small>'''
+
+
+def render(db, now, stamp):
+    values = [1000]
+    wins = 0
+    for pnl, in db.execute('SELECT pnl FROM paper WHERE pnl IS NOT NULL ORDER BY ended,id'):
+        values.append(values[-1]+pnl)
+        wins += pnl > 0
+    count = len(values)-1
+    rate = f'{wins/count:.1%}' if count else '—'
+    cash = values[-1]
+    def label(symbol,side):
+        return escape(symbol.split()[-1]) + (' · Long' if side=='low' else ' · Short')
+    def fmt(x):
+        return '—' if x is None else f'{x:.9g}'
+    offers = ''.join(f'''<form method="post"><strong>{label(sym,side)}</strong>
+        {escape(zone) or 'Buiten zone'} · Indicatie {fmt(e)} · SL {fmt(s)} · TP {fmt(g)}
+        <button name="paper" value="{i}">Papertrade goedkeuren</button></form>'''
+        for i,sym,_,side,zone,e,s,g in candidates(db,now))
+    rows = []
+    for sym,side,zone,start,risk,e,s,g,state,x,end,pnl in db.execute("""
+        SELECT symbol,side,zone,start,risk,entry,stop,target,status,exit,ended,pnl
+        FROM paper ORDER BY ended IS NULL DESC,id DESC LIMIT 100"""):
+        result = '—' if pnl is None else f'€ {pnl:+.2f}'
+        cells = [label(sym,side),state,stamp(start),fmt(e),fmt(s),fmt(g),f'€ {risk:.2f}',
+                 fmt(x),stamp(end) if end else '—',result,escape(zone) or 'Buiten']
+        rows.append('<tr>'+''.join(f'<td>{v}</td>' for v in cells)+'</tr>')
+    return f'''<section id="paper"><div class="bar"><strong>Paper Trading</strong>
+    <em>SIMULATIE</em><a href="./#paper">Vernieuwen</a></div>
+    <h2>€ {cash:.2f} saldo</h2><div class="bar">Gerealiseerd € {cash-1000:+.2f}
+    <span>{count} gesloten</span><span>Winrate {rate}</span><span>Risico per trade € {max(0,cash*.01):.2f}</span></div>
+    {curve(values) if count else '<p>De saldocurve verschijnt na de eerste afgeronde trade.</p>'}
+    <h3>Intraday · Bojan B na sluiting C3</h3>
+    <small>1H-zones eerst · 1% per positie · 2R doel · bruto, zonder kosten, funding of valuta-effect.
+    Goedkeuren tot {stamp((now//STEP+1)*STEP)}. Instap op de volgende 15m-open, TP wordt herberekend.
+    SL en TP worden na candlesluiting verwerkt. Bij beide in één candle telt SL eerst, tenzij de opening uitsluitsel geeft.</small>
+    {offers or '<p>Geen nieuwe setups in deze candle.</p>'}
+    <h3>Posities en journaal · laatste 100</h3><div style="overflow:auto"><table><tr>
+    <th>Markt</th><th>Status</th><th>Start</th><th>Entry</th><th>SL</th><th>TP</th>
+    <th>Risico</th><th>Exit</th><th>Einde</th><th>P&amp;L</th><th>Zone</th></tr>
+    {''.join(rows)}</table></div><small>Datagat of vervallen instap telt niet mee in het saldo.</small></section>'''

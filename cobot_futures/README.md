@@ -1,4 +1,4 @@
-# CoBot Futures 1.2.0
+# CoBot Futures 1.4.0
 
 De app leest openbare Kraken Futures-data en registreert handmatige beslissingen. Geen account, sleutels, orders of echte posities. De demo gebruikt fictieve koersen. De strategiesignalen zijn experimenteel.
 
@@ -19,3 +19,5 @@ Keur een zone goed voordat je nieuwe signalen beoordeelt. Taps pauzeren een zone
 - stream activeert openbare trades. Bij uitgeschakelde stream blijft de REST-scan werken.
 
 Herstart na configuratiewijzigingen. De CPU-waarde meet het Python-proces ten opzichte van één kern, RAM is het piekgebruik van dat proces en vrije ruimte betreft het datavolume. Controleer ook het totale systeem in Home Assistant. Bij hoge belasting eerst minder markten en een langere pauze proberen. Stop de app als Home Assistant vertraagt.
+
+Zie DOCS.md voor Paper Trading.

@@ -1,6 +1,7 @@
 import live
 import chart
 import experiment
+import paper
 from contextlib import closing
 import taps
 import review
@@ -100,7 +101,7 @@ def page(db):
     for profile in scanner.PROFILES:
         counts=dict(db.execute("SELECT status,count(*) FROM signals WHERE pair LIKE ? AND source!='Voorbeeld' AND status IS NOT NULL GROUP BY status",(profile+' %',)))
         stats.append(f"{profile} · {counts.get('Goedgekeurd',0)} goedgekeurd · {counts.get('Afgewezen',0)} afgewezen")
-    return html.replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
+    return html.replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -135,7 +136,10 @@ class Handler(BaseHTTPRequestHandler):
             with closing(sqlite3.connect(path)) as db, db:
                 form={k:v[0] for k,v in parse_qs(body).items()}
                 if form.get('csrf')!=key: return self.send_error(403)
-                if 'tap' in form:
+                if 'paper' in form:
+                    if not paper.approve(db,int(form['paper']),now()):
+                        return self.send_error(409,'Setup verlopen of al verwerkt')
+                elif 'tap' in form:
                     if not taps.choose(db,int(form['z']),int(form['until']),form['tap'],form.get('note',''),now()):
                         return self.send_error(409,'Vernieuw de zonebeoordeling')
                 elif 'proposal' in form:
@@ -161,12 +165,13 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,TypeError,KeyError,OverflowError,RecursionError):
             return self.send_error(400,'Controleer paar, tijd en prijsniveaus')
         self.send_response(303)
-        self.send_header('Location','./')
+        self.send_header('Location','./#paper' if 'paper' in form else './')
         self.end_headers()
 
 def init(db):
     review.init(db)
     experiment.init(db)
+    paper.init(db)
     taps.init(db)
     db.execute('CREATE TABLE IF NOT EXISTS zones(id INTEGER PRIMARY KEY AUTOINCREMENT,pair TEXT,kind TEXT,lo REAL,hi REAL,created INTEGER)')
     db.execute('CREATE TABLE IF NOT EXISTS signals(id INTEGER PRIMARY KEY, source TEXT,pair TEXT,ts INTEGER,entry REAL,stop REAL,target REAL,status TEXT,note TEXT,decision INTEGER,UNIQUE(pair,ts))')
@@ -175,7 +180,7 @@ if __name__=='__main__':
     path=live.DATA/'journal.sqlite3'
     with closing(sqlite3.connect(path)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.3 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.4 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(lambda:scanner.watch,),daemon=True).start()
     def save(signal):
         with closing(sqlite3.connect(path)) as db, db:
@@ -187,10 +192,13 @@ if __name__=='__main__':
     def tracking():
         with closing(sqlite3.connect(path)) as db:
             return {r[0].split()[1] for r in db.execute(
-                "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='')")}
+                "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='') UNION SELECT symbol FROM paper WHERE status IN ('Open','Wacht')")}
     def measure(symbol,rows,seen,step,allow):
         with closing(sqlite3.connect(path)) as db, db:
             experiment.observe(db,symbol,rows,seen,step,match,allow)
+        if symbol.startswith("Intraday "):
+            with closing(sqlite3.connect(path)) as db, db:
+                paper.observe(db,symbol,rows,seen)
     threading.Thread(target=scanner.run,args=(save,submit,measure,tracking),daemon=True).start()
     if not live.HA: webbrowser.open(url)
     dashboard.serve_forever()

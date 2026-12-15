@@ -1,3 +1,11 @@
+# 1.4.0 · Paper Trading
+
+Maak een back-up inclusief appgegevens en werk de bestaande installatie bij zonder verwijderen. Dezelfde journal.sqlite3 krijgt een aparte tabel paper. Controleer na de herstart of je A/B-historie zichtbaar is.
+
+Open Paper Trading en vernieuw de pagina na een scan. Alleen open Intraday B-metingen uit de huidige 15m-periode komen in aanmerking. De zone bij het patroon krijgt voorrang in de lijst. Buiten zones kun je ook oefenen. Eén actieve positie per markt. Goedkeuring geldt voor de eerstvolgende candleopening (C5), tot die tijd staat de positie op Wacht. De getoonde indicatie komt uit de eerste B-meting. De stop blijft gelijk. Bij opening op of voorbij de stop of een onhaalbaar koersdoel vervalt de instap.
+
+Start € 1.000. Brutoresultaat in euro is het bij goedkeuring vastgelegde risico (1% van gerealiseerd saldo) maal (exit − entry) / (entry − stop). Risico per markt telt op. Geen wisselkoersen, kosten, funding, liquidatie of slippage. Geen tijdslimiet. Bij een gap door SL geldt de openingsprijs, bij TP maximaal 2R. Beide grenzen geraakt zonder bekende volgorde betekent SL. Verwerking volgt na candlesluiting bij de volgende scan. Een ontbrekende gesloten candle beëindigt de simulatie zonder resultaat. De curve toont gerealiseerd saldo. Vernieuw voor nieuwe posities en resultaten. Er is geen externe melding of order.
+
 # A/B-analyse in 1.3.0
 
 Maak vóór de update een Home Assistant-back-up inclusief de app. Werk de bestaande app bij met dezelfde slug en repository. Verwijder de app niet. Controleer na de start of het menu A/B-analyse en de teller meetfouten zichtbaar zijn. De tabel trials wordt automatisch toegevoegd aan /data/journal.sqlite3. Oude signalen worden niet achteraf ingevuld.

@@ -1,3 +1,7 @@
+# 1.4.0 · Paper Trading
+
+Handmatige paperrekening voor Intraday B met journaal en saldocurve.
+
 # CoBot Futures
 
 ## 1.3.0
