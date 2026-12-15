@@ -1,3 +1,7 @@
+# 1.7.0 · SL/TP-test
+
+Nieuwe SL/TP-test met Candle, ATR en TCT. Aparte resultaten voor gelijke setups, afstanden, netto R, gesimuleerde kosten en uitsluitingen. Geen wijziging in de paperrekening of de A/B-regels.
+
 # 1.6.0 · Marktcontext en controle vóór instap
 
 XBTUSD als startmarkt, C1–C3, range met EQ, swingniveaus, vier contextcriteria en controle op datagaten en stopaanrakingen vóór instap.

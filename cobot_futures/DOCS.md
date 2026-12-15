@@ -1,3 +1,34 @@
+# 1.7.0 · SL/TP-test
+
+Maak een back-up inclusief appgegevens en werk de bestaande installatie bij. Open SL/TP-test. Na de eerste nieuwe Intraday B-meting verschijnen de modellen in Laatste 60 modelmetingen. De nieuwe tabel exit_lab gebruikt dezelfde lokale database. Geen terugwerkende invulling, handmatige goedkeuring, orders of boekingen op de paperrekening. De bestaande A/B-analyse rapporteert bruto zoals voorheen.
+
+## Eerlijk vergelijken
+
+Instap is de eerste actuele B-waarneming na een gesloten 15m-C3 waarvan de oorspronkelijke candlegrenzen nog schoon zijn. Anders dan bij de handmatig goedgekeurde papertrade wordt niet gewacht tot C5. Alle modellen starten op dezelfde indicatieve prijs. Een nieuw model waarvan een grens al in de instapcandle is geraakt valt af. Bij een datagat of onbekende volgorde van stop en doel volgt uitsluiting. Een gap voorbij de stop gebruikt de openingsprijs. Winstdoelen worden tegen de doelprijs gewaardeerd. Maximaal twaalf 15m-candles inclusief de instapcandle, daarna sluit het restant op de slotprijs.
+
+Lees eerst de tabel met gelijke setups. Per groep tellen uitsluitend volledig afgeronde waarnemingen met gelijke markt, C3 en richting. De rij voor drie modellen kan lang leeg blijven als je geen bijpassende Intraday-zones hebt goedgekeurd. De tweede tabel bevat alle individuele metingen en kan verschillende marktselecties omvatten. Overlappende observaties zijn geen portefeuillerendement.
+
+## Niveaus
+
+- Candle gebruikt het Bojan-uiterste plus 0,05% en een doel op tweemaal de stopafstand.
+- ATR gebruikt hetzelfde uiterste met een buffer van standaard 0,5 × de gemiddelde true range over 14 gesloten candles tot en met C3. Het doel blijft tweemaal de stopafstand.
+- TCT gebruikt een mechanische benadering van structuur. Het patroonuiterste moet binnen een actieve, goedgekeurde 1H-zone liggen. De instap moet in discount voor long of premium voor short liggen, binnen de 24 candles vóór C1. De stop ligt voorbij de verste grens van patroon, zone en laatst bevestigde swing met dezelfde ATR-buffer. Het eerste obstakel is de rangegrens of een dichterbij gelegen actieve tegenzone. Bij minder dan 2R bruto koersruimte valt de setup af. Een halve exit op EQ geldt alleen als EQ tussen entry en doel ligt én het gewogen doel ten minste 2R bruto blijft. Anders gaat alles naar het einddoel. Geen verplaatsing van de stop.
+
+## Kosten en omvang
+
+De rekenwaarde is € 10 per onafhankelijke simulatie. De virtuele hoeveelheid is 10 gedeeld door de koersafstand tot de stop plus de geschatte kosten per eenheid bij in- en uitstap op de stop. Het overzicht toont de nominale omvang in euro-equivalent bij vaste 1:1 omrekening. Een koerssprong of funding kan het verlies groter maken. Geen hefboomlimiet, liquidatie, contractafronding of valutaconversie. De brutoverhouding van 1:2 garandeert geen 2R netto.
+
+Alle instellingen gelden voor nieuwe waarnemingen. De totalen combineren eerder opgeslagen instellingen. Houd instellingen tijdens één vergelijking gelijk. 1 basispunt (bp) is 0,01%.
+
+| Optie | Standaard | Betekenis |
+|---|---:|---|
+| atr_percent | 50 | Percentage van ATR14 als buffer |
+| fee_bps | 5 | Veronderstelde takerkosten per uitvoering over de uitgevoerde waarde |
+| slippage_bps | 1 | Geschatte extra kosten per uitvoering |
+| funding_bps_hour | 0 | Optionele vaste kosten per uur over de initiële nominale waarde van het betreffende deel |
+
+Funding is een scenario, geen actuele verrekening met Kraken. Voor intrabar-exits telt de tijd tot candlesluiting. Bij een opening voorbij de grens telt de openingstijd. De standaardfee is gebaseerd op het [EEA-tarief voor derivaten bij Kraken](https://support.kraken.com/articles/fees-for-derivatives-trading-eea). Controleer je eigen tarief. De laatste 60 modelmetingen tonen de gebruikte waarden.
+
 # 1.6.0 · Marktcontext en controle vóór instap
 
 Bij een nieuwe start opent Intraday op PF_XBTUSD, ook als je eerder de demo koos. Tijdens het laden blijft de grafiek leeg tot Kraken data levert. De automatische paginavernieuwing behoudt een gekozen echte markt. XBTUSD buiten de volumeselectie is alleen extra grafiekdata en verandert de A/B-selectie niet.

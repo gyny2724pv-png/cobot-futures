@@ -1,6 +1,7 @@
 import live
 import chart
 import experiment
+import exits
 import paper
 import context15
 from contextlib import closing
@@ -103,7 +104,7 @@ def page(db):
     for profile in scanner.PROFILES:
         counts=dict(db.execute("SELECT status,count(*) FROM signals WHERE pair LIKE ? AND source!='Voorbeeld' AND status IS NOT NULL GROUP BY status",(profile+' %',)))
         stats.append(f"{profile} · {counts.get('Goedgekeurd',0)} goedgekeurd · {counts.get('Afgewezen',0)} afgewezen")
-    return html.replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
+    return html.replace("@exitlab",exits.render(db,stamp)).replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -178,6 +179,7 @@ class Handler(BaseHTTPRequestHandler):
 def init(db):
     review.init(db)
     experiment.init(db)
+    exits.init(db)
     paper.init(db)
     taps.init(db)
     db.execute('CREATE TABLE IF NOT EXISTS zones(id INTEGER PRIMARY KEY AUTOINCREMENT,pair TEXT,kind TEXT,lo REAL,hi REAL,created INTEGER)')
@@ -187,7 +189,7 @@ if __name__=='__main__':
     path=live.DATA/'journal.sqlite3'
     with closing(sqlite3.connect(path)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.6 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.7 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
     def save(signal):
         with closing(sqlite3.connect(path)) as db, db:
@@ -199,7 +201,7 @@ if __name__=='__main__':
     def tracking():
         with closing(sqlite3.connect(path)) as db:
             return {r[0].split()[1] for r in db.execute(
-                "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='') UNION SELECT symbol FROM paper WHERE status IN ('Open','Wacht')")}
+                "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='') UNION SELECT symbol FROM paper WHERE status IN ('Open','Wacht') UNION SELECT symbol FROM exit_lab WHERE status='Open'")}
     def measure(symbol,rows,seen,step,allow):
         with closing(sqlite3.connect(path)) as db, db:
             experiment.observe(db,symbol,rows,seen,step,match,allow)
@@ -207,6 +209,8 @@ if __name__=='__main__':
             with closing(sqlite3.connect(path)) as db, db:
                 context15.sample(db,symbol,rows,seen)
                 paper.observe(db,symbol,rows,seen)
+            with closing(sqlite3.connect(path)) as db, db:
+                exits.observe(db,symbol,rows,seen,allow)
     threading.Thread(target=scanner.run,args=(save,submit,measure,tracking),daemon=True).start()
     if not live.HA: webbrowser.open(url)
     dashboard.serve_forever()

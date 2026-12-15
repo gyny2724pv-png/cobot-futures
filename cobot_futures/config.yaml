@@ -1,5 +1,5 @@
 name: CoBot Futures
-version: "1.6.0"
+version: "1.7.0"
 slug: cobot_futures
 description: Kraken Futures scanner met handmatige beoordeling in simulatiemodus
 arch:
@@ -15,7 +15,15 @@ options:
   markets: 20
   scan_seconds: 120
   stream: true
+  atr_percent: 50
+  fee_bps: 5
+  slippage_bps: 1
+  funding_bps_hour: 0
 schema:
   markets: int(1,20)
   scan_seconds: int(60,900)
   stream: bool
+  atr_percent: int(0,300)?
+  fee_bps: int(0,100)?
+  slippage_bps: int(0,100)?
+  funding_bps_hour: int(0,100)?
