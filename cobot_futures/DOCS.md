@@ -1,3 +1,20 @@
+# 1.8.0 · Wyckoff op de grafiek
+
+Maak een back-up inclusief appgegevens. Werk de bestaande app bij, wacht op een volledige scan en open PF_XBTUSD. Controleer 4h, 1h en 15m. Schakel Wyckoff uit om de oorspronkelijke grafiek te zien. De schakelaar verbergt alleen de weergave. Bij terugscrollen wordt de actuele analyse verborgen. Controleer na een herstart het journaal, de paperrekening en de SL/TP-test.
+
+De gekleurde vlakken beginnen na herkenning. Een stip staat op het oorspronkelijke koerspunt. Een draaipunt vereist één latere gesloten candle. Gouden lijnen geven de grenzen en het midden vanaf de bevestiging van AR. De gebeurtenissen onder de grafiek blijven leesbaar als labels op de grafiek te dicht bij elkaar liggen.
+
+## Experimentele prijsregels
+
+- A. Mogelijke verkoopclimax (SC) bij een nieuwe bodem tegenover vijf voorgangers, een lager slot dan vijf candles terug, minstens gemiddelde candlehoogte en een hogere volgende bodem. De automatische reactie (AR) is een lokale top boven de climaxcandle binnen twaalf candles.
+- B. Een secundaire test (ST) is een lokale bodem in de onderste 30% van de range. De richting blijft voorlopig.
+- C. Een doorsteek met slot terug binnen de range geeft Spring?. Een hogere lokale bodem na herstel tot EQ kan ook als interne test gelden in de onderste 40%. Zonder uitbraak vervalt de kandidaat na zes candles.
+- D. Een slot boven de bovengrens na B of C geeft SOS. Een terugtest tot maximaal 10% van de range boven de grens met behoud op slot geeft BU. Een slot terug onder de grens beëindigt dit scenario.
+- E. Minimaal twee candles na de uitbraak moet de hele candle boven de range liggen en het slot boven de uitbraaktop.
+- Voor distributie gelden de omgekeerde regels met BC, UTAD, SOW en LPSY. Bij tegengestelde hypothesen krijgt de verst ontwikkelde fase voorrang. Gelijke fasen laten de richting open. Deze drempels zijn ontwerpkeuzes, geen gevalideerde beursregels.
+
+Elk interval wordt zelfstandig bekeken over 12 tot 96 aaneengesloten gesloten candles. Oudere structuren kunnen buiten beeld vallen. Geen volumeanalyse of koppeling aan orders. Alleen de eerste geldige momentopname per markt, interval en slot wordt bewaard in wyckoff.sqlite3, maximaal 90 dagen bij normale werking. Geen reconstructie van gemiste scans. De bestaande handelsdatabase blijft gescheiden.
+
 # 1.7.0 · SL/TP-test
 
 Maak een back-up inclusief appgegevens en werk de bestaande installatie bij. Open SL/TP-test. Na de eerste nieuwe Intraday B-meting verschijnen de modellen in Laatste 60 modelmetingen. De nieuwe tabel exit_lab gebruikt dezelfde lokale database. Geen terugwerkende invulling, handmatige goedkeuring, orders of boekingen op de paperrekening. De bestaande A/B-analyse rapporteert bruto zoals voorheen.

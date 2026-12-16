@@ -1,4 +1,5 @@
 import live
+import wyckoff
 import json, time, re, math
 from urllib.request import urlopen
 H=3600000
@@ -105,10 +106,16 @@ def run(save,submit,measure=None,tracking=set):
                     except Exception as exc:
                         print(pair,profile,type(exc).__name__)
             charts=fresh
+            try:
+                wyckoff.observe(fresh,end,live.DATA/'wyckoff.sqlite3')
+            except Exception as exc:
+                wyckoff.snapshot={}
+                print('Wyckoff niet beschikbaar',type(exc).__name__)
             observations=tuple(found)
             status=f'{done}/{2*len(watch)} profielscans · start {time.strftime("%H:%M",time.localtime(end/1000))} · {2*len(watch)-done} fouten · {errors} meetfouten'
         except Exception as exc:
             charts={}
+            wyckoff.snapshot={}
             observations=()
             watch=()
             status='Geen actuele Kraken-data · '+type(exc).__name__

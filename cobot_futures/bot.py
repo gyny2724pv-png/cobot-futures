@@ -117,6 +117,7 @@ class Handler(BaseHTTPRequestHandler):
             data=live.snapshot(scanner.display_markets())
             with closing(sqlite3.connect(path)) as db, db:
                 data.update(paper.dashboard(db,data['now'],scanner.watch))
+            data['wyckoff']=scanner.wyckoff.snapshot
             data['tail']={k:{tf:bars[-3:] for tf,bars in frames.items()}
                           for k,frames in scanner.charts.items()}
             body=json.dumps(data,allow_nan=False).encode()
@@ -189,7 +190,7 @@ if __name__=='__main__':
     path=live.DATA/'journal.sqlite3'
     with closing(sqlite3.connect(path)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.7 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.8.0 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
     def save(signal):
         with closing(sqlite3.connect(path)) as db, db:

@@ -1,3 +1,7 @@
+# 1.8.0 · Wyckoff-observatie
+
+Fasen A–E, range en EQ, voorlopige gebeurtenissen en drie tijdframes. Apart observatielogboek zonder gewijzigde handelsregels.
+
 # 1.7.0 · SL/TP-test
 
 Nieuwe SL/TP-test met Candle, ATR en TCT. Aparte resultaten voor gelijke setups, afstanden, netto R, gesimuleerde kosten en uitsluitingen. Geen wijziging in de paperrekening of de A/B-regels.

@@ -1,4 +1,4 @@
-# CoBot Futures 1.7.0
+# CoBot Futures 1.8.0
 
 De app leest openbare Kraken Futures-data en registreert handmatige beslissingen. Geen account, sleutels, orders of echte posities. De demo gebruikt fictieve koersen. De strategiesignalen zijn experimenteel.
 
@@ -23,3 +23,5 @@ Herstart na configuratiewijzigingen. De CPU-waarde meet het Python-proces ten op
 Zie DOCS.md voor Paper Trading.
 
 Zie DOCS.md voor de onafhankelijke SL/TP-test en instelbare kosten.
+
+Zie [Wyckoff en updatecontrole](DOCS.md) en [releaseplanning](../Releases-CoBot.md).

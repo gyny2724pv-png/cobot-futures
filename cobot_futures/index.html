@@ -12,7 +12,10 @@
 <div class="bar"><small id="stream">Stream controleren…</small><small class="right" id="health"></small></div><a id="notice" role="status" aria-live="polite" href="#paper" hidden></a><div class="grid" id="chart"><section><div class="bar"><button id="intraday">Intraday</button><button id="swing">Swing</button><select id="tf" aria-label="Interval"><option>15m</option><option>1h</option><option>4h</option></select><span class="right"></span><button id="minus" aria-label="Uitzoomen">−</button><button id="plus" aria-label="Inzoomen">+</button><button id="reset">Reset</button></div>
 <div class="bar"><strong id="marketName"></strong><span id="price"></span><span id="change"></span><small id="source"></small></div>
 <div id="levels"></div><div id="ohlc"></div><canvas id="candles" aria-label="Candlestickgrafiek met MM-zones"></canvas><small id="range"></small> <small> · Scroll of knijp om te zoomen · Sleep voor historie · Dubbelklik voor reset</small>
-<div id="legend"><label class="up"><input id="demand" type="checkbox" checked> Demand</label><label class="down"><input id="supply" type="checkbox" checked> Supply</label><label><input id="proposed" type="checkbox" checked> Zonevoorstellen</label><label><input id="structure" type="checkbox" checked> Range en swings</label><span id="context"></span></div><small id="rangeInfo"></small></section>
+<div id="legend"><label class="up"><input id="demand" type="checkbox" checked> Demand</label><label class="down"><input id="supply" type="checkbox" checked> Supply</label><label><input id="proposed" type="checkbox" checked> Zonevoorstellen</label><label><input id="structure" type="checkbox" checked> Range en swings</label><label><input id="wy" type="checkbox" checked> Wyckoff</label><span id="context"></span></div><small id="rangeInfo"></small>
+<div id="wyPanel" style="border-left:3px solid #e8ba72;padding:6px 12px;margin:10px 0;background:#141e2e">
+<strong id="wyTitle"></strong><div id="wyReason"></div><small id="wyLog"></small><div id="wyFrames" style="color:#a6c5ff"></div>
+</div></section>
 <aside><strong>Markten</strong><br><small>XBTUSD + volumeselectie · % laatste candle</small><div id="markets"></div></aside></div>
 <small>Profielkeuze geldt voor de grafiek. De lijsten hieronder tonen beide profielen. Goedkeuring plaatst geen order.</small>
 @paper
@@ -198,6 +201,21 @@ function paintContext(c,data,dx,W,H,y,line,label){
  ctx.setLineDash([]);
  ctx.restore()
 }
+function wyView(tf){
+ const panel=el('wyPanel'),s=current.wyckoff?.[pair]?.[tf];
+ panel.hidden=!el('wy').checked;
+ if(panel.hidden)return null;
+ const blocked=offset?'Terug naar nu voor de actuele analyse':pair.startsWith('DEMO')?'Alleen voor Kraken-markten':
+ !s?'Wacht op gesloten marktdata':s.close!==Math.floor(current.now/steps[tf])*steps[tf]?'Wacht op volgende scan':'';
+ el('wyTitle').textContent='Wyckoff · '+tf+' · '+(!blocked&&s.phase?s.side+'? · Fase '+s.phase:'Observatie');
+ el('wyReason').textContent=blocked||s.reason+(s.low?' · Laag '+fmt(s.low)+' / EQ '+fmt((s.low+s.high)/2)+' / Hoog '+fmt(s.high):'');
+ el('wyLog').textContent=blocked?'':(s.events||[]).map(e=>e[1]).join(' → ')+' · Slot '+dt(s.close)+' · Prijsmodel zonder volume · Geen orders';
+ el('wyFrames').textContent=offset||pair.startsWith('DEMO')?'':['4h','1h','15m'].map(k=>{
+  const a=current.wyckoff?.[pair]?.[k];
+  return k+' '+(a?.phase&&a.close===Math.floor(current.now/steps[k])*steps[k]?a.side+'? '+a.phase:'—');
+ }).join('   ·   ');
+ return blocked?null:s;
+}
 function draw(mx,my){
  const w=cv.clientWidth,h=cv.clientHeight,r=window.devicePixelRatio||1,W=w-83,H=h-29;
  cv.width=w*r;cv.height=h*r;ctx.scale(r,r);ctx.font='11px monospace';
@@ -215,6 +233,7 @@ function draw(mx,my){
  const structure=profile==='Intraday'&&tf==='15m'&&!offset&&el('structure').checked&&remaining()?current.contexts?.[pair]:null;
  if(structure)prices.push(structure.high,structure.low);
  el('rangeInfo').textContent=structure?'24 × 15m vóór C1 · Laag '+fmt(structure.low)+' · EQ '+fmt(structure.eq)+' · Hoog '+fmt(structure.high)+' · Laatste swingtop '+(structure.ph?fmt(structure.ph[1]):'—')+' · Swingbodem '+(structure.pl?fmt(structure.pl[1]):'—'):'';
+ const wy=wyView(tf);
  if(!n||W<20)return;
  const lo=Math.min(...prices,...data.map(b=>b[3])),hi=Math.max(...prices,...data.map(b=>b[2])),span=(hi-lo||hi*.01)*1.22;
  const y=v=>H/2-(v-(hi+lo)/2)*H/span,dx=W/n;
@@ -222,6 +241,28 @@ function draw(mx,my){
  function label(s,x,t,color='#94a5bc'){ctx.fillStyle=color;ctx.fillText(s,x,t)}
  for(let i=0;i<7;i++){const t=14+(H-28)*i/6;line(0,t,W,t,'#213040');label(fmt((hi+lo)/2+(H/2-t)*span/H),W+6,t+4)}
  ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+ if(wy?.events){
+  const xpos=t=>Math.max(0,(t-data[0][0])/steps[tf]*dx);
+  const gold='#efc27f';
+  if(wy.low){
+   const start=xpos(wy.events[1][3]+steps[tf]);
+   ctx.setLineDash([6,5]);
+   for(const v of [wy.high,wy.low,(wy.high+wy.low)/2])line(start,y(v),W,y(v),gold);
+   ctx.setLineDash([]);
+  }
+  let edge=-1;
+  wy.events.forEach(([t,name,v,known],i)=>{
+    const start=xpos(known+steps[tf]),next=wy.events[i+1];
+    const phase=wy.events[i][4];
+    ctx.fillStyle=({A:'#a6c5ff16',B:'#babad81c',C:'#efc27f21',D:'#48d9be18',E:'#93e88422'})[phase];
+    ctx.fillRect(start,0,(next?xpos(next[3]+steps[tf]):W)-start,H);
+    if(t<data[0][0]||t>data[n-1][0])return;
+    const x=xpos(t)+dx/2,py=y(v);
+    ctx.fillStyle=gold;ctx.fillRect(x-2,py-2,4,4);
+    const left=Math.max(0,Math.min(W-name.length*7,x-name.length*3));
+    if(left>=edge){label(name,left,Math.max(12,Math.min(H-5,py+(py>H/2?17:-10))),gold);edge=left+name.length*7+3}
+  });
+ }
  if(structure)paintContext(structure,data,dx,W,H,y,line,label);
  for(const [k,type,a,b,state] of zones){
  if(k!==profile+' '+pair||!el(type.toLowerCase()).checked||state==='Voorstel'&&!el('proposed').checked)continue;
@@ -321,7 +362,7 @@ el('tf').onchange=()=>{offset=0;render()};
 el('plus').onclick=()=>zoomTo(limit*.8,cv.clientWidth);
 el('minus').onclick=()=>zoomTo(limit*1.25,cv.clientWidth);
 el('reset').onclick=resetView;
-for(const id of ['supply','demand','proposed','structure'])el(id).onchange=()=>draw();
+for(const id of ['supply','demand','proposed','structure','wy'])el(id).onchange=()=>draw();
 el('allOffers').onclick=()=>{allMarkets=!allMarkets;syncPaper()};
 setInterval(()=>{const old=previous;syncPaper();if(old!==previous)render()},1000);
 window.onresize=()=>draw();render();
