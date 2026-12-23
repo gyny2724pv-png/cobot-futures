@@ -1,3 +1,17 @@
+# 1.8.1 · Onderzoek
+
+Werk de bestaande installatie bij met behoud van /data. Het journaal krijgt drie extra tabellen. De bestaande A/B-analyse, SL/TP-test en paperrekening blijven doorlopen. Controleer na de eerste volledige scan het tabblad Onderzoek. Vernieuw voor nieuwe resultaten. Lege tabellen wachten op afgeronde metingen. Er worden geen orders geplaatst.
+
+## Meetregels
+
+- Elke nieuwe Bojan-waarneming krijgt een vastgelegde eerste prijs. A gebruikt de voorlopige derde candle, B de gesloten derde candle en de eerst waargenomen prijs daarna. Intraday gebruikt 15m, Swing 1h. Het einde volgt uiterlijk bij het slot van de twaalfde candle inclusief de instap. Bij een onduidelijke volgorde of een datagat volgt uitsluiting. Het aantal bruikbare paren verschilt per model.
+- Candle en ATR mikken op 2R bruto. Filter en Verruim gebruiken de ATR-stop met drempels 0,75% bij 2R, 1% bij 2R of 3R en 1,5% bij 3R. Filter weigert smallere stops. Verruim verplaatst de stop en herberekent de positie. De afstand tot het einddoel volgt de aangepaste stop.
+- TCT actief gebruikt goedgekeurde zones. TCT auto voegt open voorstellen uit de laatste verwerkte zonescan toe, zonder goedkeuring. Zone-intervallen zijn 1h en 4h. Beide varianten volgen de bestaande TCT-regels voor rangehelft, swing, ATR-buffer, EQ en tegenzone.
+- Home Assistant-configuratie gebruikt fee_bps en slippage_bps per uitvoering, funding_bps_hour als vaste kosten per uur en atr_percent als ATR-buffer. 1 basispunt is 0,01%. Standaard 5, 1, 0 en 50. Dit zijn aannames. Het model gebruikt lineaire posities zonder valutaomrekening. Bij € 10 risico is de hoeveelheid gelijk aan 10 gedeeld door de som van stopafstand en geschatte in- en uitstapkosten per eenheid. Funding en gaps kunnen het verlies vergroten.
+- Paper Trading blijft op de bruto 1%-risicobasis. Nieuwe paperposities krijgen vaste tarieven bij instap, lopende posities bij de eerste verwerking na de update. Eerder gesloten posities blijven buiten de nettotelling. Funding loopt tot het slot van de uitstapcandle.
+- De context bij de meting gebruikt alleen gesloten 4h-, 1h- en 15m-candles. Mee of tegen vergt minimaal één fase C, D of E. Fasen A en B geven geen richting. Een ontbrekend interval staat als ? in de export. Het Wyckoff-onderzoek volgt nieuw waargenomen gebeurtenissen vanaf het bevestigingsslot. Positieve beweging is omhoog bij accumulatie en omlaag bij distributie. Alleen beschikbare markten met volledige vervolgdata tellen mee. Bij verwijdering uit de watchlist kan een meting open blijven.
+- CSV-bestanden gebruiken UTF-8, puntkomma en tijd in milliseconden sinds de Unix-epoch. Onderzoek bevat de parameters en deeluitstappen in state. Koppel paperkosten.trade aan paper.id. De exports zijn lokaal via het dashboard beschikbaar. De nieuwe tabellen groeien met het aantal signalen.
+
 # 1.8.0 · Wyckoff op de grafiek
 
 Maak een back-up inclusief appgegevens. Werk de bestaande app bij, wacht op een volledige scan en open PF_XBTUSD. Controleer 4h, 1h en 15m. Schakel Wyckoff uit om de oorspronkelijke grafiek te zien. De schakelaar verbergt alleen de weergave. Bij terugscrollen wordt de actuele analyse verborgen. Controleer na een herstart het journaal, de paperrekening en de SL/TP-test.

@@ -1,3 +1,7 @@
+# 1.8.1 · Onderzoek en nettokosten
+
+Nieuwe simulaties voor Bojan A en B, twaalf exitvarianten per methode, automatische TCT-zonevergelijking, uitsluitingen, Wyckoff-vervolgmetingen, context op drie intervallen en CSV-downloads. Paper Trading toont geschatte kosten en nettoresultaat naast bruto. De bestaande meetreeksen lopen apart door.
+
 # 1.8.0 · Wyckoff-observatie
 
 Fasen A–E, range en EQ, voorlopige gebeurtenissen en drie tijdframes. Apart observatielogboek zonder gewijzigde handelsregels.

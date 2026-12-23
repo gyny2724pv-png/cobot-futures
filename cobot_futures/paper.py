@@ -1,12 +1,15 @@
 """Local practice account. Only closed 15m candles can settle a position."""
 from html import escape
 import context15
+import exits
 
 STEP = 900000
 
 
 def init(db):
     context15.init(db)
+    db.execute("""CREATE TABLE IF NOT EXISTS paper_cost(
+        trade INTEGER PRIMARY KEY, fee REAL, slip REAL, funding REAL, costs REAL, net REAL)""")
     db.execute("""CREATE TABLE IF NOT EXISTS paper(
         id INTEGER PRIMARY KEY, symbol TEXT, c3 INTEGER, side TEXT, zone TEXT,
         approved INTEGER, start INTEGER, cursor INTEGER, risk REAL, stop REAL,
@@ -98,6 +101,9 @@ def observe(db, symbol, rows, seen):
                 break
             db.execute("UPDATE paper SET entry=?,target=?,status='Open' WHERE id=?",
                        (entry,target,i))
+        opts=exits.settings()
+        db.execute("INSERT OR IGNORE INTO paper_cost(trade,fee,slip,funding) VALUES(?,?,?,?)",
+                   (i,opts['fee'],opts['slip'],opts['funding']))
         if t+STEP > seen:
             break
         sl,tp = (l<=stop,h>=target) if sign==1 else (h>=stop,l<=target)
@@ -113,6 +119,9 @@ def observe(db, symbol, rows, seen):
             db.execute('UPDATE paper SET cursor=? WHERE id=?',(t+STEP,i))
             continue
         pnl = round(risk*(price-entry)/(entry-stop),2)
+        fee,slip,funding=db.execute("SELECT fee,slip,funding FROM paper_cost WHERE trade=?",(i,)).fetchone()
+        costs=round(risk/abs(entry-stop)*((entry+price)*(fee+slip)+entry*funding*(t+STEP-start)/3600000),2)
+        db.execute("UPDATE paper_cost SET costs=?,net=? WHERE trade=?",(costs,round(pnl-costs,2),i))
         db.execute('UPDATE paper SET status=?,exit=?,ended=?,pnl=? WHERE id=?',
                    (status,price,t+STEP,pnl,i))
         break
@@ -136,6 +145,7 @@ def render(db, now, stamp):
     count = len(values)-1
     rate = f'{wins/count:.1%}' if count else '—'
     cash = values[-1]
+    measured,fees,net=db.execute("SELECT count(net),coalesce(sum(costs),0),coalesce(sum(net),0) FROM paper_cost").fetchone()
     def label(symbol,side):
         return escape(symbol.split()[-1]) + (' · Long' if side=='low' else ' · Short')
     def fmt(x):
@@ -145,17 +155,20 @@ def render(db, now, stamp):
         <td>{fmt(s)}</td><td>{fmt(g)}</td></tr>'''
         for sym,t,side,e,s,g in history(db,now))
     rows = []
-    for sym,side,zone,start,risk,e,s,g,state,x,end,pnl in db.execute("""
-        SELECT symbol,side,zone,start,risk,entry,stop,target,status,exit,ended,pnl
-        FROM paper ORDER BY ended IS NULL DESC,id DESC LIMIT 100"""):
+    for sym,side,zone,start,risk,e,s,g,state,x,end,pnl,cost,after in db.execute("""
+        SELECT symbol,side,zone,start,risk,entry,stop,target,status,exit,ended,pnl,costs,net
+        FROM paper LEFT JOIN paper_cost ON trade=paper.id ORDER BY ended IS NULL DESC,id DESC LIMIT 100"""):
         result = '—' if pnl is None else f'€ {pnl:+.2f}'
         cells = [label(sym,side),state,stamp(start),fmt(e),fmt(s),fmt(g),f'€ {risk:.2f}',
-                 fmt(x),stamp(end) if end else '—',result,escape(zone) or 'Buiten']
+                 fmt(x),stamp(end) if end else '—',result,'—' if cost is None else f'€ {cost:.2f}',
+                 '—' if after is None else f'€ {after:+.2f}',escape(zone) or 'Buiten']
         rows.append('<tr>'+''.join(f'<td>{v}</td>' for v in cells)+'</tr>')
     return f'''<section id="paper"><div class="bar"><strong>Paper Trading</strong>
     <em>SIMULATIE</em><a href="./#paper">Vernieuwen</a></div>
-    <h2>€ {cash:.2f} saldo</h2><div class="bar">Gerealiseerd € {cash-1000:+.2f}
+    <h2>€ {cash:.2f} saldo · bruto</h2><div class="bar">Gerealiseerd € {cash-1000:+.2f}
     <span>{count} gesloten</span><span>Winrate {rate}</span><span>Risico per trade € {max(0,cash*.01):.2f}</span></div>
+    <p>Vanaf 1.8.1 · {measured} afgesloten met kostenschatting · Kosten € {fees:.2f} · Nettoresultaat € {net:+.2f}.
+    Historische trades zonder tarieven blijven buiten dit totaal. Risico volgt het brutosaldo.</p>
     {curve(values) if count else '<p>De saldocurve verschijnt na de eerste afgeronde trade.</p>'}
     <h3>Intraday · Bojan B na sluiting C3</h3>
     <small>1H-zones eerst · 1% per positie · 2R doel · bruto, zonder kosten, funding of valuta-effect.
@@ -175,5 +188,5 @@ def render(db, now, stamp):
     {archive}</table></div><p id="noHistory">Geen verlopen voorstellen.</p></details>
     <h3>Posities en journaal · laatste 100</h3><div style="overflow:auto"><table><tr>
     <th>Markt</th><th>Status</th><th>Start</th><th>Entry</th><th>SL</th><th>TP</th>
-    <th>Risico</th><th>Exit</th><th>Einde</th><th>P&amp;L</th><th>Zone</th></tr>
+    <th>Risico</th><th>Exit</th><th>Einde</th><th>Bruto</th><th>Kosten</th><th>Netto</th><th>Zone</th></tr>
     {''.join(rows)}</table></div><small>Datagat, SL vóór instap of vervallen instap telt niet mee in het saldo.</small></section>'''

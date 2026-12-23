@@ -105,12 +105,12 @@ def fill(s,price,fraction,elapsed):
     s['exit']=price
 
 
-def advance(s,bar,seen):
+def advance(s,bar,seen,step=STEP):
     t,o,h,l,c=bar
     d=s['d']
-    first=seen//STEP*STEP==t
+    first=seen//step*step==t
     size=.5 if s['partial'] else 1.
-    elapsed=t+STEP-seen
+    elapsed=t+step-seen
     if not first and d*(o-s['stop'])<=0:
         fill(s,o,size,t-seen)
         return 'SL'
@@ -137,7 +137,7 @@ def advance(s,bar,seen):
     if tp:
         fill(s,s['tp'],size,elapsed)
         return 'TP'
-    if t>=(seen//STEP+11)*STEP:
+    if t>=(seen//step+11)*step:
         fill(s,c,size,elapsed)
         return 'Tijd'
     return 'Open'

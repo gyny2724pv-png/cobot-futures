@@ -1,5 +1,6 @@
 import live
 import chart
+import research
 import experiment
 import exits
 import paper
@@ -104,7 +105,7 @@ def page(db):
     for profile in scanner.PROFILES:
         counts=dict(db.execute("SELECT status,count(*) FROM signals WHERE pair LIKE ? AND source!='Voorbeeld' AND status IS NOT NULL GROUP BY status",(profile+' %',)))
         stats.append(f"{profile} · {counts.get('Goedgekeurd',0)} goedgekeurd · {counts.get('Afgewezen',0)} afgewezen")
-    return html.replace("@exitlab",exits.render(db,stamp)).replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
+    return html.replace("@research",research.render(db,stamp)).replace("@exitlab",exits.render(db,stamp)).replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -113,6 +114,19 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('Host')=='127.0.0.1:8765'
     def do_GET(self):
         if not self.local(): return self.send_error(404)
+        if self.path in {'/'+k+'.csv' for k in research.EXPORTS}:
+            name=self.path[1:-4]
+            self.send_response(200)
+            self.send_header('Content-Type','text/csv; charset=utf-8')
+            self.send_header('Content-Disposition',f'attachment; filename="cobot-{name}.csv"')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Connection','close')
+            self.end_headers()
+            self.close_connection=True
+            with closing(sqlite3.connect(path)) as db:
+                for chunk in research.export(db,name):
+                    self.wfile.write(chunk)
+            return
         if self.path=='/live':
             data=live.snapshot(scanner.display_markets())
             with closing(sqlite3.connect(path)) as db, db:
@@ -179,6 +193,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def init(db):
     review.init(db)
+    research.init(db)
     experiment.init(db)
     exits.init(db)
     paper.init(db)
@@ -190,7 +205,7 @@ if __name__=='__main__':
     path=live.DATA/'journal.sqlite3'
     with closing(sqlite3.connect(path)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.8.0 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.8.1 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
     def save(signal):
         with closing(sqlite3.connect(path)) as db, db:
@@ -202,7 +217,7 @@ if __name__=='__main__':
     def tracking():
         with closing(sqlite3.connect(path)) as db:
             return {r[0].split()[1] for r in db.execute(
-                "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='') UNION SELECT symbol FROM paper WHERE status IN ('Open','Wacht') UNION SELECT symbol FROM exit_lab WHERE status='Open'")}
+                "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='') UNION SELECT symbol FROM paper WHERE status IN ('Open','Wacht') UNION SELECT symbol FROM research WHERE status='Open' UNION SELECT symbol FROM exit_lab WHERE status='Open'")}
     def measure(symbol,rows,seen,step,allow):
         with closing(sqlite3.connect(path)) as db, db:
             experiment.observe(db,symbol,rows,seen,step,match,allow)
@@ -212,6 +227,12 @@ if __name__=='__main__':
                 paper.observe(db,symbol,rows,seen)
             with closing(sqlite3.connect(path)) as db, db:
                 exits.observe(db,symbol,rows,seen,allow)
+        with closing(sqlite3.connect(path)) as db, db:
+            research.observe(db,symbol,rows,seen,step,allow)
+    def follow(charts,end):
+        with closing(sqlite3.connect(path)) as db, db:
+            research.events(db,charts,end)
+    scanner.follow=follow
     threading.Thread(target=scanner.run,args=(save,submit,measure,tracking),daemon=True).start()
     if not live.HA: webbrowser.open(url)
     dashboard.serve_forever()

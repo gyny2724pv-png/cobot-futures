@@ -6,6 +6,8 @@ H=3600000
 charts={}
 status='Wachten op Kraken'
 watch=()
+follow=None
+analysis_frames={}
 def get(route):
     with urlopen('https://futures.kraken.com/'+route,timeout=6) as r:
         return json.load(r)
@@ -82,6 +84,16 @@ def run(save,submit,measure=None,tracking=set):
                     except Exception as exc:
                         print(pair,tf,type(exc).__name__)
                     time.sleep(.35)
+                analysis_frames.clear()
+                if pair in display:
+                    fresh[pair]={}
+                    for tf,step in [('15m',H//4),('1h',H),('4h',4*H)]:
+                        try:
+                            candles=sorted([[int(b['time'])]+[float(b[k]) for k in ('open','high','low','close')] for b in feeds[tf] if int(b['time'])+step<=end])[-96:]
+                            if candles and all(0<l<=min(o,c)<=max(o,c)<=h<1e10 for _,o,h,l,c in candles):
+                                fresh[pair][tf]=candles
+                        except (KeyError,ValueError,TypeError): pass
+                    analysis_frames[pair]=fresh[pair]
                 if measure and (pair in watch or pair in tracked):
                     for profile,(_,_,tf,step) in PROFILES.items():
                         if tf in sampled:
@@ -91,13 +103,6 @@ def run(save,submit,measure=None,tracking=set):
                                 print('Meetfout',pair,profile,type(exc).__name__)
                                 errors+=1
                 if pair not in display: continue
-                fresh[pair]={}
-                for tf,step in [('15m',H//4),('1h',H),('4h',4*H)]:
-                    try:
-                        candles=sorted([[int(b['time'])]+[float(b[k]) for k in ('open','high','low','close')] for b in feeds[tf] if int(b['time'])+step<=end])[-96:]
-                        if candles and all(0<l<=min(o,c)<=max(o,c)<=h<1e10 for _,o,h,l,c in candles):
-                            fresh[pair][tf]=candles
-                    except (KeyError,ValueError,TypeError): pass
                 if pair not in watch: continue
                 for profile in PROFILES:
                     try:
@@ -111,6 +116,12 @@ def run(save,submit,measure=None,tracking=set):
             except Exception as exc:
                 wyckoff.snapshot={}
                 print('Wyckoff niet beschikbaar',type(exc).__name__)
+            if follow:
+                try:
+                    follow(fresh,end)
+                except Exception as exc:
+                    errors+=1
+                    print('Wyckoff-vervolg',type(exc).__name__)
             observations=tuple(found)
             status=f'{done}/{2*len(watch)} profielscans · start {time.strftime("%H:%M",time.localtime(end/1000))} · {2*len(watch)-done} fouten · {errors} meetfouten'
         except Exception as exc:
