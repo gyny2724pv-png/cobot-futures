@@ -1,5 +1,5 @@
 name: CoBot Futures
-version: "1.8.1"
+version: "1.8.2"
 slug: cobot_futures
 description: Kraken Futures scanner met handmatige beoordeling in simulatiemodus
 arch:

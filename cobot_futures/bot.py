@@ -205,7 +205,7 @@ if __name__=='__main__':
     path=live.DATA/'journal.sqlite3'
     with closing(sqlite3.connect(path)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.8.1 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.8.2 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
     def save(signal):
         with closing(sqlite3.connect(path)) as db, db:

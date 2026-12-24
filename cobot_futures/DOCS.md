@@ -1,3 +1,9 @@
+# 1.8.2 · Herstel van de liveweergave
+
+Koersen en voorstellen blijven automatisch vernieuwen. Bij een onderbreking blijft de laatste selectie zichtbaar tot de kwartiergrens. Goedkeuren wordt geblokkeerd bij een fout of na tien seconden zonder actuele gegevens. CoBot probeert opnieuw verbinding te maken. De status vermeldt een time-out, HTTP-fout of verwerkingsfout afzonderlijk.
+
+Gebruik Vernieuwen voor rapporten, saldo, zones en journaal. De pagina herlaadt niet langer automatisch elke 30 seconden. De onderzoeksreeks van 1.8.1 loopt door met dezelfde meetregels en versiecode in de CSV.
+
 # 1.8.1 · Onderzoek
 
 Werk de bestaande installatie bij met behoud van /data. Het journaal krijgt drie extra tabellen. De bestaande A/B-analyse, SL/TP-test en paperrekening blijven doorlopen. Controleer na de eerste volledige scan het tabblad Onderzoek. Vernieuw voor nieuwe resultaten. Lege tabellen wachten op afgeronde metingen. Er worden geen orders geplaatst.

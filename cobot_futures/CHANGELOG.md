@@ -1,3 +1,9 @@
+# 1.8.2 · Herstel van de liveweergave
+
+Koersen en voorstellen blijven automatisch vernieuwen. Bij een onderbreking blijft de laatste selectie zichtbaar tot de kwartiergrens. Goedkeuren wordt geblokkeerd bij een fout of na tien seconden zonder actuele gegevens. CoBot probeert opnieuw verbinding te maken. De status vermeldt een time-out, HTTP-fout of verwerkingsfout afzonderlijk.
+
+Gebruik Vernieuwen voor rapporten, saldo, zones en journaal. De pagina herlaadt niet langer automatisch elke 30 seconden. De onderzoeksreeks van 1.8.1 loopt door met dezelfde meetregels en versiecode in de CSV.
+
 # 1.8.1 · Onderzoek en nettokosten
 
 Nieuwe simulaties voor Bojan A en B, twaalf exitvarianten per methode, automatische TCT-zonevergelijking, uitsluitingen, Wyckoff-vervolgmetingen, context op drie intervallen en CSV-downloads. Paper Trading toont geschatte kosten en nettoresultaat naast bruto. De bestaande meetreeksen lopen apart door.

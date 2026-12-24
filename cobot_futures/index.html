@@ -8,7 +8,7 @@
 #clock{color:#ffd184;font-variant-numeric:tabular-nums}#levels{color:#b6caf3}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32"><path d="M27 8L17 3 5 10v12l12 7 10-6M11 18l5-6 4 5 8-10" fill="none" stroke="#50dfb1" stroke-width="3"/></svg><strong>CoBot Futures</strong><em>SIMULATIE</em><nav><a href="#paper">Paper Trading</a><a href="#research">Onderzoek</a><a href="#exitlab">SL/TP-test</a><a href="#analyse">A/B-analyse</a><a href="#chart">Grafiek</a><a href="#zones">Zones</a><a href="#signals">Signalen (@count)</a><a href="#journal">Journal</a><a href="./">↻ Vernieuwen</a></nav></header>
-<main><div class="bar"><strong>Kraken Futures</strong><small>@scan</small><small class="right">Signalen op gesloten candles · lokale tijd</small></div>
+<main><div class="bar"><strong>Kraken Futures</strong><small>@scan</small><small class="right">Koersen en voorstellen live · vernieuw voor rapporten en zones · lokale tijd</small></div>
 <div class="bar"><small id="stream">Stream controleren…</small><small class="right" id="health"></small></div><a id="notice" role="status" aria-live="polite" href="#paper" hidden></a><div class="grid" id="chart"><section><div class="bar"><button id="intraday">Intraday</button><button id="swing">Swing</button><select id="tf" aria-label="Interval"><option>15m</option><option>1h</option><option>4h</option></select><span class="right"></span><button id="minus" aria-label="Uitzoomen">−</button><button id="plus" aria-label="Inzoomen">+</button><button id="reset">Reset</button></div>
 <div class="bar"><strong id="marketName"></strong><span id="price"></span><span id="change"></span><small id="source"></small></div>
 <div id="levels"></div><div id="ohlc"></div><canvas id="candles" aria-label="Candlestickgrafiek met MM-zones"></canvas><small id="range"></small> <small> · Scroll of knijp om te zoomen · Sleep voor historie · Dubbelklik voor reset</small>
@@ -43,6 +43,8 @@ function series(k,tf){
  if(!bar)return base;
  return [...base.filter(x=>x[0]<bar[0]),bar];
 }
+let liveError='', loading=true;
+function stale(){return loading || !!liveError || Date.now()-heartbeat>10000}
 let allMarkets=false,selected=null,previous='',heartbeat=0,priorIds=null;
 const market=s=>s.split(' ')[1],shortName=s=>market(s).replace(/^PF_/,'');
 const direction=s=>s==='low'?'Long':'Short';
@@ -61,11 +63,12 @@ function levels(){
  return o?[o[5],o[6],o[7],'Indicatie · '+direction(o[3])]:null
 }
 function syncPaper(){
- if(!remaining())el('notice').hidden=true;
+ if(stale()||!remaining())el('notice').hidden=true;
  const left=remaining(),items=proposals(),list=items.filter(o=>allMarkets||market(o[1])===pair);
- el('clock').textContent=!current.now?'Geen verbinding':left?'Nog '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' tot sluiting':'Verlopen · wacht op scan';
+ el('clock').textContent=loading?'Livegegevens laden…':stale()?
+  (liveError||'Livegegevens vertraagd')+' · opnieuw verbinden':left?'Nog '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' tot sluiting':'Verlopen · wacht op scan';
  const blocked=(current.blocked||[]).filter(o=>allMarkets||market(o[0])===pair);
- const signature=JSON.stringify([pair,profile,allMarkets,selected,list,current.deadline,!!left,blocked,items.length]);
+ const signature=JSON.stringify([pair,profile,allMarkets,selected,stale(),loading,liveError,list,current.deadline,!!left,blocked,items.length]);
  if(previous===signature)return;
  previous=signature;
  el('allOffers').textContent=allMarkets?'Alleen selectie':'Alle markten ('+items.length+')';
@@ -78,7 +81,8 @@ function syncPaper(){
  el('blockedPaper').hidden=!blocked.length;
  el('blockedPaper').textContent=blocked.map(([sym,side,reason])=>shortName(sym)+' '+direction(side)+' · '+reason).join('  |  ');
  const box=el('offers');box.replaceChildren();
- if(!list.length)box.textContent=current.now?'Geen actief 15m-voorstel voor deze selectie.':'Geen actuele voorstellen beschikbaar.';
+ if(stale())box.textContent=list.length?'Laatste stand · goedkeuren tijdelijk geblokkeerd':loading?'Voorstellen ophalen…':'Wacht op actuele voorstellen.';
+ else if(!list.length)box.textContent=current.now?'Geen actief 15m-voorstel voor deze selectie.':'Geen actuele voorstellen beschikbaar.';
  for(const [id,sym,c3,side,zone,e,s,g,checks] of list){
   const conflict=list.some(x=>x[1]===sym&&x[3]!==side);
   const card=document.createElement('article'),title=document.createElement('strong'),info=document.createElement('p'),show=document.createElement('button');
@@ -89,7 +93,8 @@ function syncPaper(){
   show.onclick=()=>{selected=id;try{sessionStorage.setItem('paperChoice15',id)}catch{}pair=market(sym);allMarkets=false;select('Intraday');el('chart').scrollIntoView()};
   const form=el('approve').content.firstElementChild.cloneNode(true);
   form.querySelector('button').value=id;
-  form.onsubmit=()=>remaining()>0&&proposals().some(o=>o[0]===id);
+  form.querySelector('button').disabled=stale();
+  form.onsubmit=()=>!stale()&&remaining()>0&&proposals().some(o=>o[0]===id);
   if(selected===id&&pair===market(sym))card.style.borderColor=green;
   const facts=document.createElement('p'),score=document.createElement('strong');
   score.textContent='Confluence '+Object.values(checks).filter(Boolean).length+'/4 · geen winstkans';
@@ -98,7 +103,6 @@ function syncPaper(){
  }
 }
 function receive(){
- heartbeat=Date.now();
  for(const [k,frames] of Object.entries(current.tail||{})){
   if(!feeds[k]){feeds[k]={};if(!keys.includes(k))keys.unshift(k);previous=""}
   for(const [tf,tail] of Object.entries(frames)){
@@ -128,15 +132,41 @@ function receive(){
  }catch{}
 }
 async function refresh(){
+ const controller=new AbortController(),started=Date.now();
+ const timer=setTimeout(()=>controller.abort(),6000);
+ let stage='Dashboard niet bereikbaar';
  try{
-  const response=await fetch('./live',{cache:'no-store',signal:AbortSignal.timeout(6000)});
-  if(!response.ok)throw Error();
-  current=await response.json();receive();
+  const response=await fetch('./live',{cache:'no-store',signal:controller.signal});
+  if(!response.ok){stage='Dashboard HTTP '+response.status;throw Error(stage)}
+  stage='Ongeldig antwoord van dashboard';
+  const next=await response.json();
+  if(!next?.now||!next.ticks||!next.bars||!Array.isArray(next.offers)||!(next.deadline>next.now))throw Error(stage);
+  const last=current;
+  current=next;
+  stage='Fout bij verwerken livegegevens';
+  try{receive()}catch(error){current=last;throw error}
+  heartbeat=started;
+  liveError='';
   el('health').textContent=current.stats;
   el('stream').textContent='Kraken WS · '+current.state;
- }catch{current={ticks:{},bars:{},now:0};el('stream').textContent='Verbinding weg · historische data';el('health').textContent='';el('notice').hidden=true}
- const scroll=el('markets').scrollTop;render();el('markets').scrollTop=scroll;
- setTimeout(refresh,2000)
+ }catch(error){
+  liveError=controller.signal.aborted?'Dashboard time-out':stage;
+  el('stream').textContent=liveError+' · laatste stand';
+  el('health').textContent='';
+  el('notice').hidden=true;
+  console.warn(liveError,error);
+ }finally{
+  clearTimeout(timer);
+  loading=false;
+  setTimeout(refresh,2000);
+ }
+ try{
+  const scroll=el('markets').scrollTop;render();el('markets').scrollTop=scroll;
+ }catch(error){
+  previous='';
+  el('health').textContent='Weergavefout · nieuwe poging volgt';
+  console.error(error);
+ }
 }
 const el=id=>document.getElementById(id),cv=el('candles'),ctx=cv.getContext('2d'),green='#40d4a9',red='#ff7181';
 const keys=Object.keys(feeds).sort((a,b)=>Number(a.startsWith('DEMO'))-Number(b.startsWith('DEMO')));
@@ -176,8 +206,9 @@ function render(){
  }
  const sequence=series(pair,tf);
  const gap=sequence.some((x,i)=>i&&x[0]-sequence[i-1][0]>steps[tf]);
+ if(!demo&&stale())el('source').textContent=loading?'Livegegevens laden…':'Laatste stand · geen actuele koers';
  if(!demo&&gap)el('source').textContent+=' · Datagat, wacht op aanvulling';
- if(!demo&&!forming&&tick&&current.now-tick[0]<60000)el('source').textContent+=' · Laatste trade '+fmt(tick[1]);
+ if(!stale()&&!demo&&!forming&&tick&&current.now-tick[0]<60000)el('source').textContent+=' · Laatste trade '+fmt(tick[1]);
  el('price').textContent=b?fmt(b[4]):'—';el('change').textContent=b?pct(b).toFixed(2)+'%':'';
  el('change').className=b&&pct(b)>=0?'up':'down';
  el('context').textContent=profile==='Swing'?'4H-zones · 1H-signalen':'1H-zones · 15m-signalen';
@@ -366,6 +397,14 @@ el('reset').onclick=resetView;
 for(const id of ['supply','demand','proposed','structure','wy'])el(id).onchange=()=>draw();
 el('allOffers').onclick=()=>{allMarkets=!allMarkets;syncPaper()};
 setInterval(()=>{const old=previous;syncPaper();if(old!==previous)render()},1000);
-window.onresize=()=>draw();render();
-refresh();setInterval(()=>{if(!points.size&&!document.querySelector('details[open],input:checked:not(#legend input),input:focus,select:focus')&&![...document.querySelectorAll('input[name=note]')].some(x=>x.value))location.reload()},30000);
+window.onresize=()=>draw();
+document.querySelectorAll('a[href^="./#"],a[href="./"]').forEach(a=>a.addEventListener('click',event=>{
+ if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ event.preventDefault();
+ if(a.hash)history.replaceState(null,'',a.hash);
+ location.reload()
+}));
+refresh();
+render();
+
 </script></html>

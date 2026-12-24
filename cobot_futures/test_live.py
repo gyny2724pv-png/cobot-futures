@@ -55,7 +55,7 @@ class TestFeed(unittest.TestCase):
                 return int(hdr.split()[1]),data
             code,html=req()
             self.assertEqual(code,200)
-            self.assertIn('Onderzoek · 1.8.1',html)
+            self.assertIn('Onderzoek · 1.8.2',html)
             self.assertIn('version;symbol',req('/onderzoek.csv')[1])
             self.assertEqual(req('/onbekend.csv')[0],404)
             self.assertIn('stats',json.loads(req('/live')[1]))

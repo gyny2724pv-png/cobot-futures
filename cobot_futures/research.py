@@ -8,7 +8,7 @@ import exits
 import wyckoff
 import scanner
 
-VERSION = '1.8.1'
+VERSION = '1.8.1'  # Keep the existing experiment cohort across dashboard-only updates.
 VARIANTS = [('Candle',0,2), ('ATR',0,2), ('TCT actief',0,2), ('TCT auto',0,2)]
 for minimum, reward in [(0.75,2),(1,2),(1,3),(1.5,3)]:
     for mode in ('Filter','Verruim'):
@@ -238,7 +238,7 @@ def render(db,stamp):
          avg(move>0),avg(move),avg(mfe),avg(mae) FROM follow WHERE status='Klaar'
          GROUP BY tf,event,direction,horizon""")])
     opts=exits.settings()
-    return f"""<section id="research"><h2>Onderzoek · {VERSION}</h2>
+    return f"""<section id="research"><h2>Onderzoek · 1.8.2</h2>
     <p>Simulatie vanaf {stamp(start) if start else 'eerste nieuwe signaal'} · € 10 risico · 12 candles ·
     <a href="./#research">Vernieuwen</a></p>
     <p>Home Assistant-opties in basispunten · fee {opts['fee']*10000:g} en slippage {opts['slip']*10000:g}
