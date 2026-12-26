@@ -50,6 +50,20 @@ class Parallel(unittest.TestCase):
             bot.init(db)
             bot.init(db)
 
+    def test_reports_on_demand(self):
+        with patch.object(bot.research,'render',side_effect=AssertionError):
+            code,html=request('/')
+            self.assertEqual(code,200)
+            self.assertIn(b'data-report="research"',html)
+        with bot.report_lock:
+            self.assertEqual(request('/report/research')[0],503)
+            self.assertEqual(request('/')[0],200)
+        for name in bot.REPORTS:
+            code,data=request('/report/'+name)
+            self.assertEqual(code,200)
+            self.assertIn(f'<section id="{name}"'.encode(),data)
+        self.assertEqual(request('/report/unknown')[0],404)
+
     def test_reader_during_write(self):
         with bot.write() as writer:
             writer.execute('UPDATE old_data SET value=9')

@@ -70,7 +70,15 @@ def decide(db, i, action, note):
 def stamp(t):
     return datetime.fromtimestamp(t/1000).strftime('%d-%m %H:%M:%S')
 
-def page(db):
+REPORTS = {
+    'research': (research, 'Onderzoek · 1.8.4'),
+    'exitlab': (exits, 'SL/TP-test'),
+    'analyse': (experiment, 'Bojan · A/B-analyse'),
+}
+report_lock = threading.Lock()
+
+
+def page(db, *, defer_reports=False):
     html=(root/'index.html').read_text()
     pending, history=[],[]
     zones=''.join(f'<form method="post">{pair} · {kind} #{i} · {lo}–{hi} <button class="alt" name="remove" value="{i}">Verwijder</button></form>' for i,pair,kind,lo,hi in db.execute('SELECT id,pair,kind,lo,hi FROM zones'))
@@ -105,7 +113,12 @@ def page(db):
     for profile in scanner.PROFILES:
         counts=dict(db.execute("SELECT status,count(*) FROM signals WHERE pair LIKE ? AND source!='Voorbeeld' AND status IS NOT NULL GROUP BY status",(profile+' %',)))
         stats.append(f"{profile} · {counts.get('Goedgekeurd',0)} goedgekeurd · {counts.get('Afgewezen',0)} afgewezen")
-    return html.replace("@research",research.render(db,stamp)).replace("@exitlab",exits.render(db,stamp)).replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
+    for name,(module,title) in REPORTS.items():
+        content = (f'<section id="{name}"><h2>{title}</h2>'
+                   f'<button type="button" data-report="{name}">Rapport laden</button></section>'
+                   if defer_reports else module.render(db,stamp))
+        html=html.replace('@'+name,content)
+    return html.replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
 
 writer = threading.Lock()
 path = live.DATA/'journal.sqlite3'
@@ -177,7 +190,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('Host')=='127.0.0.1:8765'
     def do_GET(self):
         try:
+            started=time.monotonic()
+            if self.path=='/': print('Dashboard aangevraagd',flush=True)
             self.read_dashboard()
+            if self.path=='/': print(f'Dashboard verzonden in {time.monotonic()-started:.2f} s',flush=True)
         except sqlite3.Error as exc:
             self.database_error(exc)
         except (BrokenPipeError,ConnectionResetError):
@@ -201,7 +217,18 @@ class Handler(BaseHTTPRequestHandler):
                 for chunk in chunks:
                     self.wfile.write(chunk)
             return
-        if self.path=='/live':
+        if self.path.startswith('/report/') and self.path[8:] in REPORTS:
+            if not report_lock.acquire(blocking=False):
+                return self.send_error(503,'Rapport bezig')
+            try:
+                with reader() as db:
+                    deadline=time.monotonic()+45
+                    db.set_progress_handler(lambda: int(time.monotonic()>deadline),10000)
+                    body=REPORTS[self.path[8:]][0].render(db,stamp).encode()
+                mime='text/html; charset=utf-8'
+            finally:
+                report_lock.release()
+        elif self.path=='/live':
             data=live.snapshot(scanner.display_markets())
             with reader() as db:
                 data.update(paper.dashboard(db,data['now'],scanner.watch))
@@ -212,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
             mime='application/json'
         elif self.path=='/':
             with reader() as db:
-                body=page(db).replace('<form method="post">',f'<form method="post"><input type="hidden" name="csrf" value="{key}">').encode()
+                body=page(db,defer_reports=True).replace('<form method="post">',f'<form method="post"><input type="hidden" name="csrf" value="{key}">').encode()
             mime='text/html; charset=utf-8'
         else: return self.send_error(404)
         self.send_response(200)
@@ -322,9 +349,11 @@ def follow(charts,end):
         research.events(db,charts,end)
 
 if __name__=='__main__':
+    print('CoBot 1.8.4 · database openen',flush=True)
     with closing(sqlite3.connect(path,timeout=10)) as db, db: init(db)
+    print('Database gereed · dashboard starten',flush=True)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.8.3 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.8.4 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
     threading.Thread(target=monitor_stops,daemon=True).start()
     scanner.follow=follow

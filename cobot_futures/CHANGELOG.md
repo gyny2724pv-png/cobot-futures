@@ -1,3 +1,7 @@
+# 1.8.4 · Rapporten op verzoek
+
+Onderzoek, SL/TP en Bojan A/B laden via Rapport laden. De scanner blijft onafhankelijk meten. Eén rapport tegelijk, met een tijdslimiet voor de databaseberekening. Het logboek vermeldt het openen van de database, de start van het dashboard en de tijd tot verzending van de pagina. De onderzoeksreeks blijft op 1.8.1.
+
 # 1.8.3 · Gelijktijdig scannen en dashboardgebruik
 
 CoBot schakelt het journaal en het Wyckoff-logboek op lokale opslag over naar SQLite WAL. Dashboard, livegegevens en CSV lezen alleen. De scanner, de stopcontrole en handmatige acties schrijven om de beurt naar het journaal. De stopcontrole draait elke twee seconden onafhankelijk van geopende tabbladen. Bij aanhoudende databasebezetting krijgt het dashboard HTTP 503. De liveweergave probeert opnieuw. Handmatige acties worden niet automatisch herhaald.

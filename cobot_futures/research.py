@@ -238,7 +238,7 @@ def render(db,stamp):
          avg(move>0),avg(move),avg(mfe),avg(mae) FROM follow WHERE status='Klaar'
          GROUP BY tf,event,direction,horizon""")])
     opts=exits.settings()
-    return f"""<section id="research"><h2>Onderzoek · 1.8.3</h2>
+    return f"""<section id="research"><h2>Onderzoek · 1.8.4</h2>
     <p>Simulatie vanaf {stamp(start) if start else 'eerste nieuwe signaal'} · € 10 risico · 12 candles ·
     <a href="./#research">Vernieuwen</a></p>
     <p>Home Assistant-opties in basispunten · fee {opts['fee']*10000:g} en slippage {opts['slip']*10000:g}

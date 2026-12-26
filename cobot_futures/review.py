@@ -33,6 +33,7 @@ def render(db,stamp):
     cards=[]
     log=[]
     for i,p,k,l,h,t,c,state,d in db.execute("SELECT * FROM proposals ORDER BY breakout DESC,id DESC"):
+        if state!='Open' and len(log)>=30: continue
         if 'Refined ' in k: k=k.split(' Refined')[0]+' Refined · OB '+stamp(int(k.split()[-1]))
         info=f'{p} · {k} · {l:.10g}–{h:.10g}'
         detail=db.execute("SELECT detail FROM evidence WHERE proposal=?",(i,)).fetchone()

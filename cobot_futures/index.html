@@ -21,7 +21,7 @@
 @paper
 @research
 @exitlab
-@experiment
+@analyse
 <div id="lower"><div id="zones"><h1>Zonebeheer</h1>
 <p><strong>Intraday · 1H-zone / 15m-signaal<br>Swing · 4H-zone / 1H-signaal</strong><br>Experimentele regels · Range en refined OB na een uitbraak met FVG of expansie. Refined vereist ook engulfing. Expansie meet body-aandeel en body ten opzichte van de gemiddelde range van drie eerdere candles. Gedeelde uitbraaktijd = dezelfde structuur. Bij scanproblemen kunnen voorstellen verouderd zijn.</p>
 <form method="post"><button class="alt" name="examples" value="1">Maak twee demovoorstellen</button></form>
@@ -392,6 +392,26 @@ cv.addEventListener('gesturechange',e=>{
 el('intraday').onclick=()=>select('Intraday');el('swing').onclick=()=>select('Swing');
 el('tf').onchange=()=>{offset=0;render()};
 el('plus').onclick=()=>zoomTo(limit*.8,cv.clientWidth);
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('button[data-report]');
+ if(!button)return;
+ const name=button.dataset.report;
+ button.disabled=true;
+ button.textContent='Rapport laden…';
+ try{
+  const response=await fetch('./report/'+name,{cache:'no-store',signal:AbortSignal.timeout(50000)});
+  if(!response.ok)throw Error();
+  const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+  const section=doc.querySelector('section#'+name);
+  if(!section)throw Error();
+  section.querySelectorAll('a[href^="./#"]').forEach(a=>a.remove());
+  button.textContent='Rapport vernieuwen';
+  section.prepend(button);
+  el(name).replaceWith(section);
+ }catch{
+  button.textContent='Laden mislukt of ander rapport bezig · opnieuw proberen';
+ }finally{button.disabled=false}
+});
 el('minus').onclick=()=>zoomTo(limit*1.25,cv.clientWidth);
 el('reset').onclick=resetView;
 for(const id of ['supply','demand','proposed','structure','wy'])el(id).onchange=()=>draw();
