@@ -58,7 +58,7 @@ def approve(db, rid, now, watch=None):
     if not db.in_transaction:
         db.execute('BEGIN IMMEDIATE')
     risk = round(balance(db)*.01, 2)
-    for i, symbol, c3, side, zone, _, stop, _, checks in context15.inspect(db,now,candidates(db,now),watch)[0]:
+    for i, symbol, c3, side, zone, _, stop, _, checks in context15.inspect(db,now,candidates(db,now),watch,persist=True)[0]:
         if i == rid and risk > 0:
             start = c3 + STEP
             db.execute("""INSERT INTO paper(symbol,c3,side,zone,approved,start,cursor,risk,stop)

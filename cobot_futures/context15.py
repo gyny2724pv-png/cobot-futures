@@ -83,7 +83,25 @@ def sample(db,symbol,rows,seen):
                 del samples[k]
 
 
-def inspect(db,now,rows,watch=None):
+def live_hits(db,now):
+    """Snapshot touched levels without holding the live lock during SQL."""
+    slot=now//STEP*STEP
+    levels=db.execute("""SELECT symbol,side,stop FROM trials t
+        WHERE method='B' AND c3=? AND outcome='Open' AND symbol LIKE 'Intraday %'
+        AND NOT EXISTS (SELECT 1 FROM invalid_paper v WHERE v.symbol=t.symbol
+        AND v.c3=t.c3 AND v.side=t.side)
+        UNION ALL SELECT symbol,side,stop FROM paper WHERE status='Wacht' AND start=?""",
+        (slot,slot+STEP)).fetchall()
+    hits={}
+    with live.lock:
+        for symbol,side,stop in levels:
+            bar=live.bars.get((symbol.split()[-1],'15m'))
+            if bar and bar[0]==slot and hit(side,stop,bar):
+                hits[symbol]=(symbol,slot,list(bar))
+    return list(hits.values())
+
+
+def inspect(db,now,rows,watch=None,*,persist=False):
     slot=now//STEP*STEP
     contexts,blocked,active={},[],[]
     with lock:
@@ -102,7 +120,7 @@ def inspect(db,now,rows,watch=None):
         if running and running[0]==slot:
             struck={(symbol,r[3]) for r in rows
                     if r[1]==symbol and hit(r[3],r[6],running)}
-            if struck-invalid or symbol in waiting:
+            if persist and struck-invalid:
                 invalidate(db,symbol,slot,running)
             invalid.update(struck)
         if watch is not None and key not in watch:

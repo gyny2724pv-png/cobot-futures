@@ -98,7 +98,9 @@ def observe(charts, end, path):
     result = {}
     seen = int(time.time()*1000)
     from contextlib import closing
-    with closing(sqlite3.connect(path, timeout=1)) as db, db:
+    with closing(sqlite3.connect(path, timeout=10)) as db, db:
+        if db.execute('PRAGMA journal_mode').fetchone()[0]!='wal':
+            db.execute('PRAGMA journal_mode=WAL').fetchone()
         db.execute("""CREATE TABLE IF NOT EXISTS observations(
             pair TEXT, tf TEXT, closed INTEGER, seen INTEGER, detail TEXT,
             PRIMARY KEY(pair,tf,closed))""")

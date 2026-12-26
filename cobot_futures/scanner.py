@@ -100,7 +100,7 @@ def run(save,submit,measure=None,tracking=set):
                             try:
                                 measure(profile+' '+pair,feeds[tf],sampled[tf],step,pair in watch)
                             except Exception as exc:
-                                print('Meetfout',pair,profile,type(exc).__name__)
+                                print('Meetfout',pair,profile,type(exc).__name__,getattr(exc,'sqlite_errorname',''))
                                 errors+=1
                 if pair not in display: continue
                 if pair not in watch: continue
@@ -109,7 +109,7 @@ def run(save,submit,measure=None,tracking=set):
                         found.extend(process(pair,profile,end,feeds,save,submit))
                         done+=1
                     except Exception as exc:
-                        print(pair,profile,type(exc).__name__)
+                        print(pair,profile,type(exc).__name__,getattr(exc,"sqlite_errorname",""))
             charts=fresh
             try:
                 wyckoff.observe(fresh,end,live.DATA/'wyckoff.sqlite3')

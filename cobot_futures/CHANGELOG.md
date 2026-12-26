@@ -1,3 +1,9 @@
+# 1.8.3 · Gelijktijdig scannen en dashboardgebruik
+
+CoBot schakelt het journaal en het Wyckoff-logboek op lokale opslag over naar SQLite WAL. Dashboard, livegegevens en CSV lezen alleen. De scanner, de stopcontrole en handmatige acties schrijven om de beurt naar het journaal. De stopcontrole draait elke twee seconden onafhankelijk van geopende tabbladen. Bij aanhoudende databasebezetting krijgt het dashboard HTTP 503. De liveweergave probeert opnieuw. Handmatige acties worden niet automatisch herhaald.
+
+Maak voor de update een Home Assistant-back-up inclusief appgegevens. Verwijder geen databasebestanden of bijbehorende -wal en -shm-bestanden. Controleer na de herstart het saldo, de onderzoekshistorie en enkele volledige scans. De bestaande onderzoeksreeks blijft versiecode 1.8.1 gebruiken. Eerder ontbrekende metingen worden niet gereconstrueerd.
+
 # 1.8.2 · Herstel van de liveweergave
 
 Koersen en voorstellen blijven automatisch vernieuwen. Bij een onderbreking blijft de laatste selectie zichtbaar tot de kwartiergrens. Goedkeuren wordt geblokkeerd bij een fout of na tien seconden zonder actuele gegevens. CoBot probeert opnieuw verbinding te maken. De status vermeldt een time-out, HTTP-fout of verwerkingsfout afzonderlijk.

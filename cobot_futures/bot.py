@@ -5,7 +5,7 @@ import experiment
 import exits
 import paper
 import context15
-from contextlib import closing
+from contextlib import closing, contextmanager
 import taps
 import review
 import scanner
@@ -107,29 +107,103 @@ def page(db):
         stats.append(f"{profile} · {counts.get('Goedgekeurd',0)} goedgekeurd · {counts.get('Afgewezen',0)} afgewezen")
     return html.replace("@research",research.render(db,stamp)).replace("@exitlab",exits.render(db,stamp)).replace("@boot",boot).replace("@paper",paper.render(db,now(),stamp)).replace("@experiment",experiment.render(db,stamp)).replace("@data",chart.snapshot(db)).replace("@stats","<br>".join(stats)).replace("@review",taps.render(db,stamp)+review.render(db,stamp)).replace('@zones',zones or 'Geen actieve zones').replace('@blocked',str(blocked)).replace('@shapes',''.join(shapes) or 'Geen waarnemingen beschikbaar.').replace('@scan' ,scanner.status).replace('@watch',' · '.join(scanner.watch)).replace('@count',str(len(pending))).replace('@cards',''.join(pending) or 'Geen open signalen.').replace('@journal',''.join(history) or 'Nog geen beslissingen.')
 
+writer = threading.Lock()
+path = live.DATA/'journal.sqlite3'
+
+
+@contextmanager
+def reader():
+    # Bound read latency below the dashboard's six-second timeout.
+    with closing(sqlite3.connect(path, timeout=2)) as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('BEGIN')
+        yield db
+
+
+@contextmanager
+def write():
+    # Acquire the write reservation before doing any reads. Never retry
+    # a partially executed approval or hold this lock during network I/O.
+    if not writer.acquire(timeout=10):
+        raise sqlite3.OperationalError('database writer busy')
+    try:
+        with closing(sqlite3.connect(path, timeout=10)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            yield db
+    finally:
+        writer.release()
+
+
+def monitor_stops():
+    while True:
+        time.sleep(2)
+        try:
+            t=now()
+            with reader() as db:
+                hits=context15.live_hits(db,t)
+            if hits:
+                with write() as db:
+                    for symbol,slot,bar in hits:
+                        context15.invalidate(db,symbol,slot,bar)
+        except Exception as exc:
+            print('Stopcontrole mislukt:',exc,flush=True)
+
+
+class Conflict(Exception):
+    pass
+
+
 class Handler(BaseHTTPRequestHandler):
+    def database_error(self,exc):
+        print('Dashboard',self.command,getattr(exc,'sqlite_errorname',type(exc).__name__),exc,flush=True)
+        if getattr(self,'streaming',False):
+            self.close_connection=True
+            return
+        busy=any(word in str(exc).lower() for word in ('locked','busy'))
+        body=('Database tijdelijk bezet. Probeer het over enkele seconden opnieuw.' if busy else
+              'Databasefout. Controleer het CoBot-logboek.').encode()
+        self.send_response(503 if busy else 500)
+        if busy:
+            self.send_header('Retry-After','3')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Type','text/plain; charset=utf-8')
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def log_message(self,*args): pass
     def local(self):
         if live.HA: return self.client_address[0]=='172.30.32.2'
         return self.headers.get('Host')=='127.0.0.1:8765'
     def do_GET(self):
+        try:
+            self.read_dashboard()
+        except sqlite3.Error as exc:
+            self.database_error(exc)
+        except (BrokenPipeError,ConnectionResetError):
+            self.close_connection=True
+
+    def read_dashboard(self):
         if not self.local(): return self.send_error(404)
         if self.path in {'/'+k+'.csv' for k in research.EXPORTS}:
             name=self.path[1:-4]
-            self.send_response(200)
-            self.send_header('Content-Type','text/csv; charset=utf-8')
-            self.send_header('Content-Disposition',f'attachment; filename="cobot-{name}.csv"')
-            self.send_header('Cache-Control','no-store')
-            self.send_header('Connection','close')
-            self.end_headers()
-            self.close_connection=True
-            with closing(sqlite3.connect(path)) as db:
-                for chunk in research.export(db,name):
+            with reader() as db:
+                chunks=research.export(db,name)
+                header=next(chunks)
+                self.send_response(200)
+                self.send_header('Content-Type','text/csv; charset=utf-8')
+                self.send_header('Content-Disposition',f'attachment; filename="cobot-{name}.csv"')
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Connection','close')
+                self.end_headers()
+                self.streaming=self.close_connection=True
+                self.wfile.write(header)
+                for chunk in chunks:
                     self.wfile.write(chunk)
             return
         if self.path=='/live':
             data=live.snapshot(scanner.display_markets())
-            with closing(sqlite3.connect(path)) as db, db:
+            with reader() as db:
                 data.update(paper.dashboard(db,data['now'],scanner.watch))
             data['wyckoff']=scanner.wyckoff.snapshot
             data['tail']={k:{tf:bars[-3:] for tf,bars in frames.items()}
@@ -137,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
             body=json.dumps(data,allow_nan=False).encode()
             mime='application/json'
         elif self.path=='/':
-            with closing(sqlite3.connect(path)) as db, db:
+            with reader() as db:
                 body=page(db).replace('<form method="post">',f'<form method="post"><input type="hidden" name="csrf" value="{key}">').encode()
             mime='text/html; charset=utf-8'
         else: return self.send_error(404)
@@ -156,18 +230,19 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers['Content-Length'])
             if not 0<n<=8192: raise ValueError
             body=self.rfile.read(n).decode()
-            with closing(sqlite3.connect(path)) as db, db:
-                form={k:v[0] for k,v in parse_qs(body).items()}
-                if form.get('csrf')!=key: return self.send_error(403)
+            form={k:v[0] for k,v in parse_qs(body).items()}
+            if form.get('csrf')!=key: return self.send_error(403)
+            with write() as db:
+                rejected=False
                 if 'paper' in form:
                     if not paper.approve(db,int(form['paper']),now(),scanner.watch):
-                        return self.send_error(409,'Setup verlopen, geblokkeerd of verwerkt. Vernieuw het dashboard')
+                        rejected=True
                 elif 'tap' in form:
                     if not taps.choose(db,int(form['z']),int(form['until']),form['tap'],form.get('note',''),now()):
-                        return self.send_error(409,'Vernieuw de zonebeoordeling')
+                        raise Conflict(409,'Vernieuw de zonebeoordeling')
                 elif 'proposal' in form:
                     if not review.review(db,int(form['proposal']),form['review'],now(),[v for n,v in enumerate(review.CHECKS) if f'check{n}' in form]):
-                        return self.send_error(409,'Voorstel al beoordeeld of vervallen')
+                        raise Conflict(409,'Voorstel al beoordeeld of vervallen')
                 elif 'examples' in form:
                     t=now()
                     for pair,kind,l,h,c in [('DEMO_BTCUSD','Demand',79000,79500,80200),('DEMO_ETHUSD','Supply',3040,3060,2990)]:
@@ -182,9 +257,15 @@ class Handler(BaseHTTPRequestHandler):
                 elif 'payload' in form:
                     add(db,json.loads(form['payload']),'Handmatig')
                 elif form.get('action')=='Goedgekeurd' and form.get('bojan')!='ja':
-                    return self.send_error(400,'Bevestig eerst de Bojan-controle')
+                    raise Conflict(400,'Bevestig eerst de Bojan-controle')
                 elif not decide(db,int(form['id']),form['action'],('Bojan bevestigd · ' if 'bojan' in form else '')+form.get('note','')):
-                    return self.send_error(409,'Geen actieve zone, al verwerkt of verlopen')
+                    raise Conflict(409,'Geen actieve zone, al verwerkt of verlopen')
+            if rejected:
+                return self.send_error(409,'Setup verlopen, geblokkeerd of verwerkt. Vernieuw het dashboard')
+        except Conflict as exc:
+            return self.send_error(*exc.args)
+        except sqlite3.Error as exc:
+            return self.database_error(exc)
         except (ValueError,TypeError,KeyError,OverflowError,RecursionError):
             return self.send_error(400,'Controleer paar, tijd en prijsniveaus')
         self.send_response(303)
@@ -192,6 +273,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
 def init(db):
+    # Only switch journal mode on startup, before HTTP and scanning begin.
+    db.execute('PRAGMA busy_timeout=10000')
+    mode=db.execute('PRAGMA journal_mode=WAL').fetchone()[0]
+    if mode not in ('wal','memory'):
+        raise sqlite3.OperationalError('WAL niet beschikbaar: '+mode)
     review.init(db)
     research.init(db)
     experiment.init(db)
@@ -201,37 +287,46 @@ def init(db):
     db.execute('CREATE TABLE IF NOT EXISTS zones(id INTEGER PRIMARY KEY AUTOINCREMENT,pair TEXT,kind TEXT,lo REAL,hi REAL,created INTEGER)')
     db.execute('CREATE TABLE IF NOT EXISTS signals(id INTEGER PRIMARY KEY, source TEXT,pair TEXT,ts INTEGER,entry REAL,stop REAL,target REAL,status TEXT,note TEXT,decision INTEGER,UNIQUE(pair,ts))')
 
+def save(signal):
+    with write() as db:
+        add(db,signal,'Kraken')
+
+
+def submit(pair,candidates,rows,end,step):
+    with write() as db:
+        review.update(db,pair,candidates,now())
+        taps.scan(db,pair,rows,end,step)
+
+
+def tracking():
+    with reader() as db:
+        return {r[0].split()[1] for r in db.execute(
+            "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='') UNION SELECT symbol FROM paper WHERE status IN ('Open','Wacht') UNION SELECT symbol FROM research WHERE status='Open' UNION SELECT symbol FROM exit_lab WHERE status='Open'")}
+
+
+def measure(symbol,rows,seen,step,allow):
+    with write() as db:
+        experiment.observe(db,symbol,rows,seen,step,match,allow)
+    if symbol.startswith("Intraday "):
+        with write() as db:
+            context15.sample(db,symbol,rows,seen)
+            paper.observe(db,symbol,rows,seen)
+        with write() as db:
+            exits.observe(db,symbol,rows,seen,allow)
+    with write() as db:
+        research.observe(db,symbol,rows,seen,step,allow)
+
+
+def follow(charts,end):
+    with write() as db:
+        research.events(db,charts,end)
+
 if __name__=='__main__':
-    path=live.DATA/'journal.sqlite3'
-    with closing(sqlite3.connect(path)) as db, db: init(db)
+    with closing(sqlite3.connect(path,timeout=10)) as db, db: init(db)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.8.2 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 1.8.3 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
-    def save(signal):
-        with closing(sqlite3.connect(path)) as db, db:
-            add(db,signal,'Kraken')
-    def submit(pair,candidates,rows,end,step):
-        with closing(sqlite3.connect(path)) as db, db:
-            review.update(db,pair,candidates,now())
-            taps.scan(db,pair,rows,end,step)
-    def tracking():
-        with closing(sqlite3.connect(path)) as db:
-            return {r[0].split()[1] for r in db.execute(
-                "SELECT DISTINCT symbol FROM trials WHERE outcome='Open' OR (method='A' AND confirmation='') UNION SELECT symbol FROM paper WHERE status IN ('Open','Wacht') UNION SELECT symbol FROM research WHERE status='Open' UNION SELECT symbol FROM exit_lab WHERE status='Open'")}
-    def measure(symbol,rows,seen,step,allow):
-        with closing(sqlite3.connect(path)) as db, db:
-            experiment.observe(db,symbol,rows,seen,step,match,allow)
-        if symbol.startswith("Intraday "):
-            with closing(sqlite3.connect(path)) as db, db:
-                context15.sample(db,symbol,rows,seen)
-                paper.observe(db,symbol,rows,seen)
-            with closing(sqlite3.connect(path)) as db, db:
-                exits.observe(db,symbol,rows,seen,allow)
-        with closing(sqlite3.connect(path)) as db, db:
-            research.observe(db,symbol,rows,seen,step,allow)
-    def follow(charts,end):
-        with closing(sqlite3.connect(path)) as db, db:
-            research.events(db,charts,end)
+    threading.Thread(target=monitor_stops,daemon=True).start()
     scanner.follow=follow
     threading.Thread(target=scanner.run,args=(save,submit,measure,tracking),daemon=True).start()
     if not live.HA: webbrowser.open(url)
