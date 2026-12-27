@@ -1,3 +1,11 @@
+# 1.8.5 · TCT meten
+
+Maak vooraf een back-up inclusief appgegevens. Kies na installatie **TCT meten → Rapport laden**. De nieuwe tabel start leeg. De scanner meet ook bij gesloten dashboard. Geen orders, wijziging van het papersaldo of herberekening van oude resultaten.
+
+De experimentele detector zoekt in maximaal 96 gesloten candles naar een range met middentoets, een eerste afwijking met terugkeer en een derde test. M1 vereist een nieuwe afwijking. M2 vereist een interne sweep of aanraking van een nog ongeteste zone. Bevestiging vereist een lokale structuurbreuk op slot. Dit is een beperkte mechanische interpretatie met candleparen, lokale draaipunten en enkelvoudige zones. Geen volledige discretionaire of geneste structuuranalyse.
+
+Vergelijk M1, M2, Bojan B en Wyckoff D (SOS/SOW) per 15m- of 1h-profiel. De aanvullende proef gebruikt de eerste nieuwe candleopening na observatie, 1 ATR stop, 2R doel en 12 candles. SL gaat bij twijfel voor. Gaps door de stop tellen tegen de opening. Elke kostenvariant geldt eenmaal over de openingswaarde. CSV bevat bruto R en openingswaarde in R. Netto R volgt uit bruto R min openingswaarde in R maal het gekozen tarief. De rangschikking vergelijkt gemiddelden op eigen signalen, geen identieke trades of bewijs van toekomstig rendement.
+
 # 1.8.4 · Rapporten op verzoek
 
 Onderzoek, SL/TP en Bojan A/B laden via Rapport laden. De scanner blijft onafhankelijk meten. Eén rapport tegelijk, met een tijdslimiet voor de databaseberekening. Het logboek vermeldt het openen van de database, de start van het dashboard en de tijd tot verzending van de pagina. De onderzoeksreeks blijft op 1.8.1.
