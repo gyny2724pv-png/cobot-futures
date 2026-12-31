@@ -1,3 +1,13 @@
+# 1.9.0 · Kwaliteit en kosten
+
+Maak voor de update een Home Assistant-back-up inclusief appgegevens. Via **Kwaliteit 1.9 → Rapport laden** zie je nieuwe intradaymetingen en een herberekening van de historische papertrades. Geen liveorders. Bestaande goedkeuringen en de oorspronkelijke A/B-proef behouden hun rekenregels.
+
+Nieuwe handmatige papertrades gebruiken 0,15% over de openingswaarde voor openen en sluiten samen. Tariefinstellingen boven 7,5 basispunten per kant blokkeren nieuwe goedkeuringen. CoBot toetst zowel bij het voorstel als bij de echte simulatieopening of de reservering inclusief tweemaal slippage maximaal 15% van de afstand tot de stop bedraagt. De positie wordt verkleind zodat deze kosten plus het koersverlies bij de geplande stop binnen 1% van het brutosaldo passen. Gaps en funding kunnen tot extra verlies leiden. Risico in de journaalregel is het resterende koersrisico. De historische scenario’s gebruiken de oorspronkelijke omvang en wijzigen het saldo niet.
+
+De parallelle proef gebruikt 15m-signalen. A meet de eerste scan tijdens C3, B de volgende opening na observatie van het bevestigde patroon, C een limiet halverwege de high en low van C3 gedurende vier candles vanaf die opening. C kent geen TP toe op de vulcandle. De basisvariant B gebruikt de bestaande patroonstop zonder kostenfilter. Andere varianten toetsen de kosten. Vergelijk ATR14-marges van 0,25 tot 1,00, TCT, 1H-zone, halve exit op 1R en 2R, 30/40/30% op 1/2/3R en break-even op instapprijs vanaf de volgende candle bij 1R, 1,5R of een slot voorbij de voorafgaande range. Standaard 0,50 ATR, 2R en maximaal 12 candles. Stop gaat bij twijfel voor. A/B/C hebben soms verschillende signalen. Gelijk toont alleen gezamenlijke uitkomsten.
+
+Score op het waarnemingsmoment (experimenteel): Bojan 15, hogere toppen en bodems of omgekeerd over twee blokken van drie 4H-candles 15, juiste rangehelft 10, actieve zone 20, sweep en reclaim 15, C3 door C2 10, recent Wyckoff-event 10, SMT-benadering versus BTC (voor BTC versus ETH) 5. Ontbrekende bevestigingen leveren geen punten op. De variant vanaf 80 vereist een actieve zone. Alleen de simulatie registreert deze selecties, de handmatige flow blijft apart. MAE en MFE gebruiken volledige candle-extremen. Na een stop worden de volgende 20 candles gevolgd zonder het resultaat te veranderen.
+
 # 1.8.5 · TCT meten
 
 Maak vooraf een back-up inclusief appgegevens. Kies na installatie **TCT meten → Rapport laden**. De nieuwe tabel start leeg. De scanner meet ook bij gesloten dashboard. Geen orders, wijziging van het papersaldo of herberekening van oude resultaten.

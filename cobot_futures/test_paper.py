@@ -33,6 +33,17 @@ class PaperTests(unittest.TestCase):
     def state(self):
         return self.db.execute('SELECT status,pnl FROM paper').fetchone()
 
+    def test_follow_paper_after_restart(self):
+        import quality
+        self.enter()
+        self.scan(111,94)
+        bot.init(self.db)
+        bars={i*S:[i*S,100,111 if i==22 else 101,99,100] for i in range(3,23)}
+        for slot in (5,5,23,24):
+            quality.follow_paper(self.db,SYM,slot*S,bars)
+        self.assertEqual(self.db.execute('SELECT steps,hit FROM paper_follow').fetchone(),(20,1))
+        self.assertIn('1/1',quality.paper_stats(self.db))
+
     def test_expired(self):
         self.assertFalse(paper.approve(self.db,1,2*S))
 
@@ -57,26 +68,40 @@ class PaperTests(unittest.TestCase):
         bot.init(self.db)
         self.scan(117,98,t=3,seen=4)
         self.scan(117,98,t=3,seen=4)
-        self.assertEqual(paper.balance(self.db),1020)
-        self.assertIn('Gerealiseerd € +20.00',bot.page(self.db))
+        self.assertEqual(paper.balance(self.db),1019.52)
+        self.assertIn('Gerealiseerd € +19.52',bot.page(self.db))
         self.assertEqual(self.db.execute('SELECT outcome FROM trials').fetchone(),('Open',))
 
     def test_short(self):
         self.db.execute("UPDATE trials SET side='high',stop=105,target=90")
         self.enter()
         self.scan(104,89)
-        self.assertEqual(self.state(),('TP',20))
+        self.assertEqual(self.state(),('TP',19.34))
 
     def test_gap(self):
         self.enter()
         self.scan(103,97)
         self.scan(98,89,o=90,t=3,seen=4)
-        self.assertEqual(self.state(),('SL',-20))
+        self.assertEqual(self.state(),('SL',-19.34))
 
     def test_both(self):
         self.enter()
         self.scan(112,91)
-        self.assertEqual(self.state(),('SL · beide',-10))
+        self.assertEqual(self.state(),('SL · beide',-9.67))
+        self.assertEqual(self.db.execute('SELECT costs,net FROM paper_cost').fetchone(),(.33,-10))
+
+    def test_expensive_open_after_approval(self):
+        self.enter()
+        self.scan(97,95.1,o=95.5)
+        self.assertIn('Kosten boven',self.state()[0])
+        self.assertEqual(paper.balance(self.db),1000)
+        self.assertEqual(self.db.execute('SELECT count(*) FROM paper_cost').fetchone()[0],0)
+
+    def test_filter_before_approval(self):
+        from unittest.mock import patch
+        with patch.dict(paper.exits.live.options,{'fee_bps':8}):
+            self.assertFalse(paper.dashboard(self.db,S+100)['offers'])
+            self.assertFalse(paper.approve(self.db,1,S+100))
 
     def test_invalid_open(self):
         self.enter()

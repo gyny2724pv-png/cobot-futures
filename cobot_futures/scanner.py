@@ -67,6 +67,7 @@ def run(save,submit,measure=None,tracking=set):
             fresh={}
             tracked=tracking()
             display=display_markets()
+            analysis_frames.clear()
             for pair in (*display,*sorted(tracked-set(display))):
                 status=f'Scan bezig · {done} van {2*len(watch)} profielscans'
                 feeds={}
@@ -84,7 +85,6 @@ def run(save,submit,measure=None,tracking=set):
                     except Exception as exc:
                         print(pair,tf,type(exc).__name__)
                     time.sleep(.35)
-                analysis_frames.clear()
                 if pair in display:
                     fresh[pair]={}
                     for tf,step in [('15m',H//4),('1h',H),('4h',4*H)]:

@@ -2,6 +2,7 @@
 from html import escape
 import context15
 import exits
+import quality
 
 STEP = 900000
 
@@ -24,6 +25,11 @@ def init(db):
 
 def dashboard(db, now, watch=None):
     active,blocked,contexts = context15.inspect(db,now,candidates(db,now),watch)
+    for offer in active.copy():
+        reason = quality.guard(offer[5],offer[6],exits.settings())
+        if reason:
+            blocked.append([offer[1],offer[3],reason])
+            active.remove(offer)
     positions = db.execute("""SELECT symbol,side,entry,stop,target,status FROM paper
         WHERE status IN ('Open','Wacht')""").fetchall()
     return dict(offers=active, blocked=blocked, contexts=contexts, positions=positions, deadline=(now//STEP+1)*STEP)
@@ -58,12 +64,13 @@ def approve(db, rid, now, watch=None):
     if not db.in_transaction:
         db.execute('BEGIN IMMEDIATE')
     risk = round(balance(db)*.01, 2)
-    for i, symbol, c3, side, zone, _, stop, _, checks in context15.inspect(db,now,candidates(db,now),watch,persist=True)[0]:
-        if i == rid and risk > 0:
+    for i, symbol, c3, side, zone, quote, stop, _, checks in context15.inspect(db,now,candidates(db,now),watch,persist=True)[0]:
+        if i == rid and risk > 0 and not quality.guard(quote,stop,exits.settings()):
             start = c3 + STEP
             db.execute("""INSERT INTO paper(symbol,c3,side,zone,approved,start,cursor,risk,stop)
                           VALUES(?,?,?,?,?,?,?,?,?)""",
                        (symbol,c3,side,zone,now,start,start,risk,stop))
+            db.execute("INSERT INTO protected_paper VALUES(last_insert_rowid())")
             return True
     return False
 
@@ -74,6 +81,7 @@ def observe(db, symbol, rows, seen):
     if not trade:
         return
     i,side,start,cursor,risk,stop,entry,target = trade
+    protected = db.execute('SELECT 1 FROM protected_paper WHERE trade=?',(i,)).fetchone()
     sign = 1 if side == 'low' else -1
     bars = {int(b['time']): b for b in rows}
     if entry is None and seen>=start:
@@ -99,6 +107,16 @@ def observe(db, symbol, rows, seen):
             if sign*(entry-stop) <= 0 or target <= 0:
                 db.execute("UPDATE paper SET status='Vervallen',ended=? WHERE id=?", (t,i))
                 break
+            if protected:
+                opts = exits.settings()
+                reason = quality.guard(entry,stop,opts)
+                if reason:
+                    db.execute("UPDATE paper SET status=?,ended=? WHERE id=?",(reason,t,i))
+                    break
+                risk /= 1 + entry*(quality.MAX_RATE+2*opts['slip'])/abs(entry-stop)
+                db.execute("UPDATE paper SET risk=? WHERE id=?",(risk,i))
+                db.execute("INSERT INTO paper_cost(trade,fee,slip,funding) VALUES(?,?,?,?)",
+                           (i,quality.MAX_RATE/2,opts['slip'],opts['funding']))
             db.execute("UPDATE paper SET entry=?,target=?,status='Open' WHERE id=?",
                        (entry,target,i))
         opts=exits.settings()
@@ -118,9 +136,11 @@ def observe(db, symbol, rows, seen):
         else:
             db.execute('UPDATE paper SET cursor=? WHERE id=?',(t+STEP,i))
             continue
+        if status.startswith('SL'):
+            db.execute("INSERT OR IGNORE INTO paper_follow VALUES(?,0,0)",(i,))
         pnl = round(risk*(price-entry)/(entry-stop),2)
         fee,slip,funding=db.execute("SELECT fee,slip,funding FROM paper_cost WHERE trade=?",(i,)).fetchone()
-        costs=round(risk/abs(entry-stop)*((entry+price)*(fee+slip)+entry*funding*(t+STEP-start)/3600000),2)
+        costs=round(risk/abs(entry-stop)*((2*entry if protected else entry+price)*(fee+slip)+entry*funding*(t+STEP-start)/3600000),2)
         db.execute("UPDATE paper_cost SET costs=?,net=? WHERE trade=?",(costs,round(pnl-costs,2),i))
         db.execute('UPDATE paper SET status=?,exit=?,ended=?,pnl=? WHERE id=?',
                    (status,price,t+STEP,pnl,i))
@@ -171,7 +191,7 @@ def render(db, now, stamp):
     Historische trades zonder tarieven blijven buiten dit totaal. Risico volgt het brutosaldo.</p>
     {curve(values) if count else '<p>De saldocurve verschijnt na de eerste afgeronde trade.</p>'}
     <h3>Intraday · Bojan B na sluiting C3</h3>
-    <small>1H-zones eerst · 1% per positie · 2R doel · bruto, zonder kosten, funding of valuta-effect.
+    <small>1H-zones eerst · 2R bruto. Nieuwe goedkeuringen vanaf 1.9.0 reserveren 0,15% retour over de openingswaarde plus slippage binnen 1% risico. Maximaal 15% van het koersrisico aan kosten inclusief slippage. Gaps en funding kunnen het verlies vergroten.
     Goedkeuring geldt tot de volgende kwartiergrens. Instap op de volgende 15m-open, TP wordt herberekend.
     SL en TP worden na candlesluiting verwerkt. Bij beide in één candle telt SL eerst, tenzij de opening uitsluitsel geeft.</small>
     <div class="bar"><strong id="marketFilter"></strong><span id="clock"></span>
