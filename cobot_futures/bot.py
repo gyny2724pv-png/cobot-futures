@@ -1,3 +1,4 @@
+import market_context
 import quality
 import comparison
 import live
@@ -73,6 +74,7 @@ def stamp(t):
     return datetime.fromtimestamp(t/1000).strftime('%d-%m %H:%M:%S')
 
 REPORTS = {
+    'market': (market_context, 'Marktcontext · 2.0.0'),
     'quality': (quality, 'Kwaliteit · 1.9.0'),
     'comparison': (comparison, 'TCT · methoden vergelijken'),
     'research': (research, 'Onderzoek · 1.8.5'),
@@ -316,6 +318,7 @@ def init(db):
     exits.init(db)
     paper.init(db)
     quality.init(db)
+    market_context.init(db)
     taps.init(db)
     db.execute('CREATE TABLE IF NOT EXISTS zones(id INTEGER PRIMARY KEY AUTOINCREMENT,pair TEXT,kind TEXT,lo REAL,hi REAL,created INTEGER)')
     db.execute('CREATE TABLE IF NOT EXISTS signals(id INTEGER PRIMARY KEY, source TEXT,pair TEXT,ts INTEGER,entry REAL,stop REAL,target REAL,status TEXT,note TEXT,decision INTEGER,UNIQUE(pair,ts))')
@@ -353,6 +356,10 @@ def measure(symbol,rows,seen,step,allow):
     if symbol.startswith("Intraday "):
         with write() as db:
             quality.observe(db,symbol,rows,seen,allow)
+        if allow:
+            frames = scanner.analysis_frames.get(symbol.split()[-1],{})
+            with write() as db:
+                market_context.observe(db,symbol,seen,frames)
 
 
 def follow(charts,end):
@@ -360,11 +367,11 @@ def follow(charts,end):
         research.events(db,charts,end)
 
 if __name__=='__main__':
-    print('CoBot 1.9.0 · database openen',flush=True)
+    print('CoBot 2.0.0 · database openen',flush=True)
     with closing(sqlite3.connect(path,timeout=10)) as db, db: init(db)
     print('Database gereed · dashboard starten',flush=True)
     dashboard=ThreadingHTTPServer(('0.0.0.0',8099) if live.HA else ('127.0.0.1',8765),Handler)
-    print('CoBot Futures 1.9.0 · simulatie ·', 'Ingress' if live.HA else url)
+    print('CoBot Futures 2.0.0 · simulatie ·', 'Ingress' if live.HA else url)
     threading.Thread(target=live.run,args=(scanner.display_markets,),daemon=True).start()
     threading.Thread(target=monitor_stops,daemon=True).start()
     scanner.follow=follow

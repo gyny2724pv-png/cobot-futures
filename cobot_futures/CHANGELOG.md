@@ -1,3 +1,11 @@
+# 2.0.0 · Marktcontext
+
+Maak voor de update een back-up inclusief appgegevens. Open **Marktcontext → Rapport laden** na een volledige scan. Nieuwe metingen beginnen bij installatie. Kwaliteit 1.9, het paperjournaal, goedkeuringen en de kostenbewaking blijven apart en ongewijzigd.
+
+De laatste gesloten 15m-candle wordt afgezet tegen de vorige volledige UTC-week en twee voortschrijdende ranges (24 × 4H en 24 × 1H). De grenzen staan vast vóór de eerste van de drie patrooncandles. De richting vergelijkt twee blokken van zes volledige UTC-dagen en twee blokken van twaalf 4H-candles op hogere of lagere toppen en bodems. Ontbrekende data krijgen geen richting. De 4H-Wyckoff-fase is een afzonderlijke observatie.
+
+Het rapport bewaart bij elk nieuw open Bojan B-signaal de oorspronkelijke context. Een actieve zone is een goedgekeurde zone die bij de scan beschikbaar was. Een reversal vereist een doorbraak met herstel op slot en een wick in of voorbij de buitenste 20% van de 4H-range. Trendvervolg vereist dezelfde dag- en 4H-richting en een terugtest in de passende helft. Beide vereisen een zone en een slot binnen de 4H-range. De voorwaarden zijn experimenteel. De resultaten gebruiken uitsluitend de bestaande B ATR 0,50-simulatie met 0,15% retourkosten plus slippage en ingestelde funding. Geen echte orders of automatische aanpassingen.
+
 # 1.9.0 · Kwaliteit en kosten
 
 Maak voor de update een Home Assistant-back-up inclusief appgegevens. Via **Kwaliteit 1.9 → Rapport laden** zie je nieuwe intradaymetingen en een herberekening van de historische papertrades. Geen liveorders. Bestaande goedkeuringen en de oorspronkelijke A/B-proef behouden hun rekenregels.
